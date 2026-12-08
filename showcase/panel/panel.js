@@ -16,7 +16,7 @@
   let state = null, tab = 'home', deferred = false;
   // What's open in the panel itself: a key field (provider id, 'fish' or 'gemini'), the row action waiting for its
   // Confirm, each long list's page (pg) and how many rows fit on one (per, measured), Memory's tab and its search.
-  const ui = { key: null, kind: {}, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
+  const ui = { key: null, kind: {}, vault: null, arm: null, add: { label: '', url: '', key: '', images: false }, addSent: null, pg: {}, per: {}, base: {}, rec: null, mtab: 'facts', tabs: {}, q: '', bindShown: new Set() };
   let armTimer = 0;
   const disarm = () => { clearTimeout(armTimer); if (ui.arm) { ui.arm = null; return true; } return false; };
 
@@ -212,6 +212,11 @@
   function head() {
     const s = state.status;
     $('led').className = `led${s.state === 'ready' ? ' on' : s.state === 'busy' ? ' busy' : ''}`;
+    const hp = $('hud-status');
+    if (hp) {
+      hp.textContent = s.state === 'busy' ? 'ACTIVE' : s.state === 'ready' ? 'ONLINE' : s.state === 'off' ? 'OFFLINE' : 'STANDBY';
+      hp.className = `hud-pill ${s.state === 'busy' ? 'busy' : s.state === 'ready' ? 'ready' : s.state === 'off' ? 'off' : ''}`;
+    }
     const now = $('now');
     now.replaceChildren(el('b', { textContent: s.text }), state.model ? ` · ${state.model.name}` : s.state === 'off' ? ' · Sign in on the Model page' : '');
     now.title = now.textContent;
@@ -333,7 +338,7 @@
   // The header's Jarvis: your look, reacting to what's going on. A short line beside it when something changes.
   // The same size and detail as the look tiles (fewer dots than that and the faces turn to noise).
   const avatar = liveJarvis($('avatar'), 100, 74, { y: 0.55 });
-  const QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
+  const QUIPS = { jarvis: 'At your service.' };
   let quipTimer = 0, seen = { look: null, update: null, opened: 0 };
   function quip(text, secs = 2.6) {
     const q = $('saying'), n = $('by');
@@ -355,17 +360,26 @@
   function home() {
     const u = state.update;
     const mac = state.os === 'mac';
+    const connectedCount = state.providers.filter((p) => p.on).length;
+    const reqs = state.usage ? `${state.usage.requests} req · ${tokens(state.usage.tokens)} tok` : '0 req · 0 tok';
+    const deck = el('div', { className: 'bento-card' },
+      el('div', { className: 'bento-head' }, el('h2', { className: 'bento-title', textContent: 'Command Deck' }), el('span', { className: 'bento-tag', textContent: state.askKeys ? state.askKeys : 'READY' })),
+      el('div', { className: 'actions' },
+        btn('Ask', () => act('ask', true), { kind: u.available ? 'ghost' : 'primary', k: 'ask', disabled: state.busy,
+          aria: state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`, title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null }),
+        btn('Show list', () => act('list', true), { k: 'list' }),
+        state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap', wide: true }) : null,
+        state.busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
+        mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show', wide: true })));
+    const telemetry = el('div', { className: 'bento-card' },
+      el('div', { className: 'bento-head' }, el('h2', { className: 'bento-title', textContent: 'Core Telemetry' }), el('span', { className: 'bento-tag', textContent: state.voiceMode === 'live' ? 'LIVE' : 'CLASSIC' })),
+      el('div', { className: 'telemetry-rows' },
+        el('div', { className: 't-row' }, el('span', { className: 't-k', textContent: 'Model' }), el('span', { className: `t-v ${state.model ? 'ok' : 'off'}`, textContent: state.model?.name ?? 'Not signed in', title: state.model?.name ?? '' })),
+        el('div', { className: 't-row' }, el('span', { className: 't-k', textContent: 'Providers' }), el('span', { className: `t-v ${connectedCount ? 'warn' : 'off'}`, textContent: `${connectedCount} / ${state.providers.length} online` })),
+        el('div', { className: 't-row' }, el('span', { className: 't-k', textContent: 'Actions' }), el('span', { className: `t-v ${state.allow ? 'ok' : ''}`, textContent: state.allow ? 'Enabled' : 'Protected' })),
+        el('div', { className: 't-row' }, el('span', { className: 't-k', textContent: 'Today' }), el('span', { className: 't-v', textContent: reqs }))));
     return [
-      el('div', { className: 'group' },
-        el('h2', { className: 'sr-only', textContent: 'Actions' }),
-        el('div', { className: 'actions' },
-          // askKeys: the type-to-ask shortcut (a tap of two modifier keys), so it can be learnt from the button.
-          btn('Ask', () => act('ask', true), { kind: u.available ? 'ghost' : 'primary', k: 'ask', disabled: state.busy,
-            aria: state.askKeys ? `Ask ${state.name}, or tap ${state.askKeys} anywhere` : `Ask ${state.name}`, title: state.askKeys ? `Or tap ${state.askKeys} anywhere` : null }),
-          btn('Show list', () => act('list', true), { k: 'list' }),
-          state.snap ?? mac ? btn('Ask about an area', () => act('snap', true), { k: 'snap' }) : null,
-          state.busy ? btn('Stop', () => act('stop'), { k: 'stop' }) : btn('New chat', () => act('new'), { k: 'new', disabled: !state.canNew, aria: 'Start a new conversation' }),
-          mac ? null : btn(`Show ${state.name}`, () => act('show', true), { k: 'show' }))),
+      el('div', { className: 'bento-grid' }, deck, telemetry),
       recentList(),
     ].flat();
   }
@@ -424,7 +438,7 @@
       let base = Math.floor((h - over(shut)) / unit);
       if (seen?.h === h && seen.unit === unit) base = Math.min(base, seen.n);
       ui.base[k] = { h, unit, n: base };
-      const per = Math.max(3, base - Math.ceil(over(rows.filter(open)) / unit));
+      const per = Math.max(1, base - Math.ceil(over(rows.filter(open)) / unit));
       if (per !== ui.per[box.dataset.pager]) { ui.per[box.dataset.pager] = per; changed = true; }
     }
     return changed;
@@ -582,13 +596,51 @@
       el('select', { 'aria-label': 'Model', 'data-k': 'model', on: { change: (e) => act(`model:${e.target.value}`) } },
         model ? null : el('option', { value: '', textContent: 'Pick a model', disabled: true, selected: true }),
         modelOptgroups(model))) : null;
-    // The accounts, then each local server (Ollama, LM Studio, the ones added) and the Add a server row.
+    // Unified API Key Vault + Provider Readiness Scoring Bar + OAuth/Local Servers
+    const cloudProviders = state.providers.filter((p) => p.id !== 'local' && (p.on || p.method));
+    const keyProviders = cloudProviders.filter((p) => p.method === 'key' || p.key);
+    if (keyProviders.length && !keyProviders.some((p) => p.id === ui.vault)) ui.vault = keyProviders[0].id;
+    const vaultProv = keyProviders.find((p) => p.id === ui.vault) ?? keyProviders[0];
+    const connectedTotal = state.providers.filter((p) => p.on).length;
+    const totalProviders = Math.max(1, state.providers.length);
+    const filledSegs = Math.min(10, Math.max(connectedTotal ? 1 : 0, Math.round((connectedTotal / totalProviders) * 10)));
+    const scoreCard = el('div', { className: 'score-card' },
+      el('div', { className: 'score-head' },
+        el('span', { className: 'score-title', textContent: 'Provider Readiness' }),
+        el('span', { className: 'score-val', textContent: `${connectedTotal} / ${totalProviders} ACTIVE` })),
+      el('div', { className: 'score-bar', 'aria-hidden': 'true' }, Array.from({ length: 10 }, (_, idx) => el('i', { className: `score-seg${idx < filledSegs ? ' on' : ''}` }))),
+      el('div', { className: 'score-chips' }, cloudProviders.slice(0, 8).map((p) => el('span', { className: `score-chip${p.on ? ' on' : ''}` }, el('i'), p.label))));
+
+    const vaultKind = vaultProv?.kinds?.find((x) => x.id === ui.kind[vaultProv.id]) ?? vaultProv?.kinds?.[0];
+    const vaultInput = vaultProv ? el('input', { type: 'password', id: 'vault-key-input', autocomplete: 'off', spellcheck: false, placeholder: `Paste ${vaultKind?.label ?? vaultProv.label} API key…`, 'aria-label': `${vaultProv.label} API key`, maxLength: 1000 }) : null;
+    const saveVault = () => {
+      if (!vaultProv || !vaultInput) return;
+      const v = vaultInput.value.trim();
+      if (!v) return vaultInput.focus();
+      send({ type: 'panel_key', provider: vaultProv.id, kind: vaultKind?.id, key: v });
+      vaultInput.value = '';
+      note(`Testing & saving ${vaultProv.label} key…`);
+    };
+    if (vaultInput) vaultInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveVault(); });
+    const vaultCard = vaultProv ? el('div', { className: 'vault-card' },
+      el('div', { className: 'score-head' },
+        el('span', { className: 'score-title', textContent: 'Unified API Key Vault' }),
+        vaultProv.on ? armed('Remove key', 'Confirm', `signout:${vaultProv.id}`, `signout:${vaultProv.id}`, `Remove ${vaultProv.label} from SHADOW`) : el('span', { className: 'bento-tag', textContent: 'SELECT PROVIDER' })),
+      el('div', { className: 'vault-row' },
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'API key provider', 'data-k': 'vault-provider', on: { change: (e) => { ui.vault = e.target.value; render('vault-provider'); } } },
+            keyProviders.map((p) => el('option', { value: p.id, textContent: `${p.label}${p.on ? ' (Connected)' : ''}`, selected: p.id === vaultProv.id })))),
+        vaultProv.on ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connected' }) : null),
+      vaultProv.kinds ? picks(`${vaultProv.label} key type`, vaultProv.kinds.map((x) => [x.id, x.label]), vaultKind.id, (v) => { ui.kind[vaultProv.id] = v; render(`vault-kind:${v}`); }, 'vault-kind', Object.fromEntries(vaultProv.kinds.map((x) => [x.id, x.billing]))) : null,
+      el('div', { className: 'keyform' },
+        el('span', { className: 'px field' }, vaultInput),
+        btn('Save & Test', saveVault, { kind: 'primary', k: 'vault-save' }))) : null;
+
     const servers = state.localServers ?? [];
     if (ui.addSent != null && servers.length > ui.addSent) { ui.addSent = null; ui.add = { label: '', url: '', key: '', images: false }; if (ui.key === ADD) ui.key = null; }
-    const accounts = [...state.providers.filter((p) => p.id !== 'local' && (p.on || p.method)), ...servers.map((x) => ({ ...x, server: true })), { id: ADD, add: true }];
+    const accounts = [...cloudProviders.filter((p) => p.method === 'oauth' || p.on), ...servers.map((x) => ({ ...x, server: true })), { id: ADD, add: true }];
     const { box, nav } = paged('accounts', accounts, (p) => (p.add ? addServerRow() : p.server ? serverRow(p) : el('li', { className: `acct${ui.key === p.id ? ' open' : ''}` },
       el('div', { className: 'setting' },
-        // Connected: a lit dot by the name, its word in a tooltip (and for screen readers).
         el('span', { className: 'acct-name' }, p.label, p.on ? el('span', { className: 'led on', role: 'img', 'aria-label': p.method === 'local' ? 'Connected' : 'Signed in', 'data-tip': p.method === 'local' ? 'Connected' : 'Signed in' }) : null),
         p.on ? el('span', { className: 'row-btns' },
           p.key ? changeKey(p) : null,
@@ -598,13 +650,11 @@
           : addKey(p)),
       p.method === 'key' || p.key ? keyForm(p.id, p.label, (key, kind) => send({ type: 'panel_key', provider: p.id, kind, key }), p.kinds) : null)),
     { label: 'Accounts', pin: accounts.findIndex((p) => p.id === ui.key) });
-    // Tabs, so each part fits the window: the model you talk to, hybrid models, subagents, backups and the accounts. The
-    // middle three need a signed-in account; with none, the page opens on Accounts.
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
     const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
-    if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Sign in to use their models.' })), box)), foot(null, nav)];
+    if (t === 'accounts') return [head, tabPanel('model-panel', t, scoreCard, vaultCard, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('h2', { textContent: 'OAuth & Local Runtimes' }), el('p', { textContent: 'Sign in with Claude / ChatGPT or connect local servers (Ollama, LM Studio).' })), box)), foot(null, nav)];
     return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
       select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
       effortRow('default', model, true),
@@ -722,11 +772,13 @@
         toggle('Its models can see images', 'Most servers don\'t say, so tell me.', a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
   }
   function appearancePage() {
-    const tabs = [['look', 'Look'], ['size', 'Size']], t = pageTab('appearance', tabs);
-    const head = el('div', { className: 'mhead' }, tabRow('Appearance', 'look-panel', tabs, t, (id) => { ui.tabs.appearance = id; }));
-    return [head, tabPanel('look-panel', t, t === 'look'
-      ? group(null, 'Each look has its own name and voice.', null, lookTiles())
-      : group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)))];
+    return [group('SHADOW Identity & Size', 'Live holographic core and screen footprint.', null,
+      el('div', { className: 'appearance-uni' },
+        lookTiles(),
+        el('div', { className: 'appearance-size' },
+          el('p', { className: 'sub', textContent: 'Size' }),
+          picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS),
+          el('p', { className: 'why wrap', textContent: SIZE_TIPS[state.size] ?? 'How big I am on your screen.' }))))];
   }
   // The looks as live tiles: each one's character, playing, at the size picked below. Kept between renders (a state update mustn't restart
   // them); hovering or focusing one makes it wave; picking it makes it cheer.
@@ -1368,7 +1420,7 @@
         { name: 'notion', remote: true, where: 'https://mcp.notion.com/mcp', enabled: true, state: 'needs-login', toolCount: 0, error: 'Requires login.' },
         { name: 'everything', remote: false, where: 'npx -y @modelcontextprotocol/server-everything', enabled: true, state: 'error', toolCount: 0, error: 'spawn npx ENOENT' },
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
-      name: 'SHADOW', look: 'jarvis', looks: [['jarvis', 'SHADOW'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
+      name: 'SHADOW', look: 'jarvis', looks: [['jarvis', 'SHADOW']],
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.

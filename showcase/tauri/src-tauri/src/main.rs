@@ -699,8 +699,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 // Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 560.0;
-const PANEL_H: f64 = 560.0;
+const PANEL_W: f64 = 760.0;
+const PANEL_H: f64 = 620.0;
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).
@@ -914,7 +914,7 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
         .title(if chat { "Get to know you" } else { "Welcome to SHADOW" })
-        .inner_size(780.0, 540.0)
+        .inner_size(860.0, 600.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)

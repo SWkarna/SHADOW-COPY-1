@@ -34,7 +34,7 @@
   pointer-events: auto; cursor: default; box-sizing: border-box; padding: 2px; background: var(--line-hot); color: #051214; clip-path: var(--notch);
   font: 400 12px/1.45 "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace;
   filter: drop-shadow(0 0 10px rgba(24, 228, 232, .18)) drop-shadow(0 8px 22px rgba(0, 0, 0, .45)); }
-.ah-in, .ahs-in { background: rgba(2, 6, 8, .97); color: var(--ink); clip-path: var(--notch); }
+.ah-in, .ahs-in { background: rgba(2, 6, 8, .97); color: var(--ink); clip-path: var(--notch); box-shadow: inset 0 0 0 1px rgba(24, 228, 232, .22); }
 /* Panels unfold on the way in and only dissolve on the way out: the entrance is a one-way keyframe, the exit
    is just the opacity transition (260 ms). */
 .ah { transform-origin: top right; opacity: 0; transition: opacity .26s ease-out; }

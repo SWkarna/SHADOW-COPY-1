@@ -14,8 +14,11 @@
 
   <main class="panel">
     <header class="top">
+      <div class="ob-hud-row">
+        <span class="ob-hud-tag">SHADOW // NEURAL INITIALIZATION</span>
+        <ol class="progress" id="progress" aria-label="Setup progress"></ol>
+      </div>
       <p class="sr-only" id="step-name" aria-live="polite"></p>
-      <ol class="progress" id="progress" aria-label="Setup progress"></ol>
     </header>
 
     <section class="step" id="step-welcome" data-name="Welcome" aria-labelledby="h-0">
@@ -74,7 +77,7 @@
         </div>
         <div class="field-row">
           <span class="px field"><input id="key-input" type="password" placeholder="Paste API key" autocomplete="off" spellcheck="false" maxlength="1000"></span>
-          <button class="px btn primary" type="submit" id="key-save">Save</button>
+          <button class="px btn primary" type="submit" id="key-save">Save &amp; Test</button>
         </div>
       </form>
       <button class="link" type="button" id="key-toggle">Use an API key instead</button>

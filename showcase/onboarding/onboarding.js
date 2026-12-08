@@ -399,16 +399,20 @@
         b.onclick = () => (busy ? ai.cancel() : ai.login(p));
         return b;
       }), ...(gem ? [ai.geminiCard(gem)] : []));
-      $('key-providers').replaceChildren(...(state?.apikey ?? []).map((p) => {
-        const busy = ai.keyBusy === p.id;
-        // One line each, so fourteen fit with the key field under them: the light says Connected (and the field's label).
-        const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button', title: p.connected ? `${p.name}: connected` : '' },
-          el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''));
-        b.setAttribute('aria-label', `${p.name}${busy ? ', checking the key' : p.connected ? ', connected' : ''}`);
-        b.setAttribute('aria-pressed', String(ai.key === p.id));
-        b.onclick = () => ai.pickKey(p);
-        return b;
-      }));
+      const keyList = state?.apikey ?? [];
+      if (!live && ai.mode === 'key' && keyList.length && !keyList.some((p) => p.id === ai.key)) ai.key = keyList[0].id;
+      const connectedKeys = [...(state?.oauth ?? []), ...keyList].filter((p) => p.connected).length;
+      const totalKeys = Math.max(1, (state?.oauth?.length ?? 0) + keyList.length);
+      const filledSegs = Math.min(10, Math.max(connectedKeys ? 1 : 0, Math.round((connectedKeys / totalKeys) * 10)));
+      const scoreBar = el('div', { className: 'ob-score' },
+        el('div', { className: 'ob-score-head' },
+          el('span', { className: 'ob-score-title', textContent: 'PROVIDER READINESS' }),
+          el('span', { className: 'ob-score-val', textContent: `${connectedKeys} / ${totalKeys} CONNECTED` })),
+        el('div', { className: 'ob-bar', 'aria-hidden': 'true' }, Array.from({ length: 10 }, (_, idx) => el('i', { className: `ob-seg${idx < filledSegs ? ' on' : ''}` }))));
+      const keySelect = el('span', { className: 'px field ob-select' },
+        el('select', { 'aria-label': 'Select AI Provider', onchange: (e) => { const p = keyList.find((x) => x.id === e.target.value); if (p) ai.pickKey(p); } },
+          keyList.map((p) => el('option', { value: p.id, textContent: `${p.name}${p.connected ? ' (Connected)' : ''}`, selected: p.id === ai.key }))));
+      $('key-providers').replaceChildren(scoreBar, keySelect);
       const k = (state?.apikey ?? []).find((p) => p.id === ai.key);
       // The key field: Live's Gemini key, the Gemini card's, or the one picked under Use an API key instead.
       $('key-form').hidden = !k || !(live || ai.mode === 'key' || ai.key === 'gemini');
@@ -1305,8 +1309,8 @@
   // ---------------------------------------------------------------- flow
   // ---------------------------------------------------------------- step 0: look and size
   // Picked here, previewed on the guide right away, saved by the app (Settings has the same choices).
-  const LOOKS = [['jarvis', 'SHADOW'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']], SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
-  const LOOK_QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: 'Alright, let\'s do this.', rita: 'Shall we get to work?' }, SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
+  const LOOKS = [['jarvis', 'SHADOW']], SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
+  const LOOK_QUIPS = { jarvis: 'At your service.' }, SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
   const look = {
     radios(id, list, value, pickIt) {
       $(id).replaceChildren(...list.map(([v, label]) => {
