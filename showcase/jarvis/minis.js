@@ -72,7 +72,7 @@
   };
 
   // ---------- the mini agent ----------
-  const PAL = [[4, 16, 18], [14, 92, 96], [40, 196, 184], [120, 255, 226], [230, 255, 250]].map((c) => `rgb(${c.join(',')})`);
+  const PAL = [[2, 6, 8], [10, 62, 74], [24, 172, 188], [24, 228, 232], [223, 249, 252]].map((c) => `rgb(${c.join(',')})`);
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
@@ -161,7 +161,7 @@
       blob(ctx, cx, cy - hop + (1 - sy) * r, r, sx, sy, 0, cell); eyes(ctx, cx, cy - hop, r, sx, sy, cell, 1, [0, -1]);
       // A pixel "?" in a small bubble, top right.
       const px = Math.max(1, Math.round(dpr)), bx = S - 8 * dpr, by = 0;
-      ctx.fillStyle = 'rgba(5,18,20,0.95)'; ctx.fillRect(bx - px, by, 7 * px, 9 * px);
+      ctx.fillStyle = 'rgba(2,6,8,0.95)'; ctx.fillRect(bx - px, by, 7 * px, 9 * px);
       bits(ctx, ASK, bx, by + px, px, G?.ACC ?? '#78ffe2');
       return;
     }

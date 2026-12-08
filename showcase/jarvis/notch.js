@@ -23,7 +23,7 @@
   // ---------- look ----------
   const INK = '#dcfff6', ACCENT = '#78ffe2';
   // The LED levels JARVIS is drawn in (12-sidekick.js), level 0 never drawn here: the capsule is the dark.
-  const PAL = [null, 'rgb(14,92,96)', 'rgb(40,196,184)', 'rgb(120,255,226)', 'rgb(230,255,250)'];
+  const PAL = [null, 'rgb(10,62,74)', 'rgb(24,172,188)', 'rgb(24,228,232)', 'rgb(223,249,252)'];
   const L = PAL.length - 1;
   // Fillet where the capsule meets the top edge, flowing into the screen like the notch's own corners.
   const FILLET = 9;
@@ -499,7 +499,11 @@
     jst.brow = st.mode === 'think' || st.mode === 'tool' ? 'raised' : null;
     const k = { put, L, th: () => 0 };
     const person = R.people?.[st.look];
-    // The lens shows whoever was picked: a person (head and shoulders), else JARVIS's globe (the blob only without jarvis.js).
+    // The lens shows whoever was picked: a person (head and shoulders), else SHADOW's 3D orb (fallback to 2D globe/blob).
+    if (!person && R.jarvis?._glRender) {
+      R.jarvis._glRender(gctx, globe.width / 2, globe.height / 2, globe.width * 0.32, jst, { dpr });
+      return;
+    }
     if (person) person.body(k, CELLS / 2 - 0.5, CELLS / 2 + 3, 10, jst);
     else if (R.jarvis) R.jarvis.body(k, CELLS / 2 - 0.5, CELLS / 2 - 0.5, 10.5, jst);
     else blob(put, jst);

@@ -167,7 +167,7 @@ const sizeNow = () => (SIZES.some(([s]) => s === config.size) ? config.size : 'd
 // read. (With Gemini as the voice, it's the one Gemini voice the user picked, whatever the look.)
 // Gone looks: the old blob ('classic', which JARVIS replaced) and the anime girl. A saved one becomes JARVIS.
 const LOOKS = [
-  ['jarvis', 'JARVIS', 'e13fa398a7f445a685316a3de6089ce7'],
+  ['jarvis', 'SHADOW', 'e13fa398a7f445a685316a3de6089ce7'],
   ['glayos', 'GlayOS', 'ee885900b0874d12b1c3439d1e56cc95'],
   ['ultren', 'Ultren', '06cfdb3653a4496983d6ad77f98cc184'],
   ['sarah', 'Sarah', '933563129e564b19a115bedd57b7406a'],
@@ -2232,9 +2232,9 @@ function menu() {
     ...(SNAP_OK ? [{ id: 'snap', label: 'Ask About an Area…', accel: keys().snap }] : []),
     { id: 'stop', label: 'Stop', enabled: busy },
     { id: 'diagnostics', label: 'Save Diagnostics…', enabled: !diagnosing },
-    ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Get Jarvis ${update.available}…` : update.installing ? `Installing ${update.available}…` : `Install Update ${update.available} and Restart`, enabled: !update.installing }] : []),
+    ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Get SHADOW ${update.available}…` : update.installing ? `Installing ${update.available}…` : `Install Update ${update.available} and Restart`, enabled: !update.installing }] : []),
     { sep: true },
-    { id: 'quit', label: 'Quit Jarvis' },
+    { id: 'quit', label: 'Quit SHADOW' },
   ];
   send({ type: 'menu', items });
   panel();

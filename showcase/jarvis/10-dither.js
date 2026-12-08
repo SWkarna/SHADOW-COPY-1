@@ -501,7 +501,10 @@
         }
         const k = { put: jput, L, th };
         if (form === 'cursor') J.cursor(k, Math.round(bx / P), Math.round(by / P), Math.round(bx / P) - AX, Math.round(by / P) - AY, jst);
-        else {
+        else if (J._glRender) {
+          // Rendered offscreen via Three.js in draw() — do not layer the 2D dot globe underneath.
+          return;
+        } else {
           // A faint projector glow on the floor under the hologram.
           const fy = (by + R * 1.3) / P, fw = (R * 0.75) / P;
           for (let y = -1; y <= 1; y++) for (let x = -Math.ceil(fw); x <= Math.ceil(fw); x++) {
@@ -847,6 +850,7 @@
           }
           plug?.gridOver?.(env);
           pd = dx1 >= dx0 ? [dx0, dy0, dx1 + 1, dy1 + 1] : null;
+          const glOrb = look === 'jarvis' && form !== 'cursor' && !!Jarvis.jarvis?._glRender;
           // Tools, guides and cards also draw outside the grid, so they get the whole screen.
           if (!clear || plug?.wide?.()) rect = [0, 0, gw, gh];
           else if (pd) {
@@ -856,6 +860,12 @@
             // The lattice starts at the body's cell while it follows, so the glow is worked out the same way each frame.
             rect = [Math.max(0, Math.floor((dx0 - a - tox) / a) * a + tox), Math.max(0, Math.floor((dy0 - a - toy) / a) * a + toy),
               Math.min(gw, Math.ceil((dx1 + 1 + a - tox) / a) * a + tox), Math.min(gh, Math.ceil((dy1 + 1 + a - toy) / a) * a + toy)];
+          }
+          if (glOrb && clear) {
+            const pad = R * 1.65 + (crtXform() || mo ? R * 0.6 : 0);
+            const g0 = clamp(Math.floor((bx - pad) / P), 0, gw), g1 = clamp(Math.floor((by - pad) / P), 0, gh);
+            const g2 = clamp(Math.ceil((bx + pad) / P), 0, gw), g3 = clamp(Math.ceil((by + pad) / P), 0, gh);
+            rect = rect ? [Math.min(rect[0], g0), Math.min(rect[1], g1), Math.max(rect[2], g2), Math.max(rect[3], g3)] : [g0, g1, g2, g3];
           }
           // What the plugin draws off the grid (glass bubbles, tags, cards) widens the patch to cover it, glow and all.
           const ext = clear && rect ? plug?.extent?.() : null;
@@ -869,7 +879,7 @@
           // A fingerprint of the picture: the lit cells, where the patch sits and the glide offset. NaN (never equal)
           // whenever something is also drawn outside the grid or the CRT effect is playing.
           let sig = NaN;
-          if (clear && pd && !performing && !crtXform() && !mo && (!plug || plug.quiet?.())) {
+          if (clear && pd && !glOrb && !performing && !crtXform() && !mo && (!plug || plug.quiet?.())) {
             let h = 2166136261 ^ (rect[0] * 73856093) ^ (rect[1] * 19349663) ^ (rect[2] * 83492791) ^ rect[3];
             for (let y = pd[1] * K; y < pd[3] * K; y++) for (let i = y * IW + pd[0] * K, e = y * IW + pd[2] * K; i < e; i++) h = Math.imul(h ^ u32[i], 16777619);
             const glide = !!m.drive && pres.state === 'shown';
@@ -885,10 +895,11 @@
           const had = ready; ready = false;
           if (!had || !rect) return;
           const bx = m.x + ox, by = m.y + oy;
+          const glOrb = look === 'jarvis' && form !== 'cursor' && !!Jarvis.jarvis?._glRender;
           const [cx0, cy0, cx1, cy1] = rect;
           const sx = cx0 * K, sy = cy0 * K, sw = (cx1 - cx0) * K, sh = (cy1 - cy0) * K;
           const X = cx0 * P, Y = cy0 * P, DW = (cx1 - cx0) * P, DH = (cy1 - cy0) * P;
-          octx.putImageData(img, 0, 0, sx, sy, sw, sh);
+          if (pd) octx.putImageData(img, 0, 0, sx, sy, sw, sh);
           ctx.imageSmoothingEnabled = false;
           // Following the cursor: the whole LED layer (and the text drawn over it) slides by the part of a cell
           // the body is past its grid cell, so it glides with the cursor instead of hopping a cell at a time.
@@ -905,13 +916,14 @@
             ctx.save();
             ctx.translate(bx, by - mx.lift); ctx.rotate(mx.rot); ctx.scale(Math.max(mx.sx, 0.0001), Math.max(mx.sy, 0.0001)); ctx.translate(-bx, -by);
           }
-          if (!crt || crt.sx > 0.01) ctx.drawImage(off, sx, sy, sw, sh, X, Y, DW, DH);
-          if (crt && crt.flash > 0.01 && crt.sx > 0.01) {
+          if (pd && (!crt || crt.sx > 0.01)) ctx.drawImage(off, sx, sy, sw, sh, X, Y, DW, DH);
+          if (glOrb && (!crt || crt.sx > 0.01)) Jarvis.jarvis._glRender(ctx, bx, by, R, jst, env);
+          if (pd && crt && crt.flash > 0.01 && crt.sx > 0.01) {
             // over-exposed tube warming up / cooling down
             ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = crt.flash * 0.85;
             ctx.drawImage(off, sx, sy, sw, sh, X, Y, DW, DH); ctx.restore();
           }
-          if (bloom && (!crt || crt.sx > 0.01)) {
+          if (pd && bloom && (!crt || crt.sx > 0.01)) {
             const bw = (cx1 - cx0) / 4, bh = (cy1 - cy0) / 4;
             bctx.clearRect(0, 0, Math.ceil(bw) + 1, Math.ceil(bh) + 1);
             bctx.imageSmoothingEnabled = true;

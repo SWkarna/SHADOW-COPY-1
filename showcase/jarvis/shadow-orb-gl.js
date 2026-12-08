@@ -1,10 +1,10 @@
 // Three.js WebGL Shadow Orb renderer (exact scene from shadow-orb.html, rendered offscreen
 // and composited onto the Jarvis 2D stage canvas at the exact position & size of the sidekick).
-import * as THREE from '../vendor/three/build/three.module.js';
-import { EffectComposer } from '../vendor/three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from '../vendor/three/examples/jsm/postprocessing/ShaderPass.js';
+import * as THREE from 'three';
+import { EffectComposer } from '../vendor/three/three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/three/three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/three/three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from '../vendor/three/three/examples/jsm/postprocessing/ShaderPass.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -12,19 +12,20 @@ function initScene() {
   const size = 320;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
-  camera.position.set(0, 0.35, 6.35);
+  camera.position.set(0, 0.35, 7.6);
   camera.lookAt(0, 0, 0);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: true,
+    premultipliedAlpha: false,
     preserveDrawingBuffer: true,
     powerPreference: 'high-performance',
   });
   renderer.setSize(size, size, false);
   renderer.setPixelRatio(1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.46;
+  renderer.toneMappingExposure = 0.72;
   renderer.setClearColor(0x000000, 0);
   renderer.setClearAlpha(0);
 
@@ -33,7 +34,7 @@ function initScene() {
   renderPass.clearAlpha = 0;
   composer.addPass(renderPass);
 
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size, size), 0.34, 0.36, 0.24);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size, size), 0.14, 0.18, 0.55);
   composer.addPass(bloom);
 
   const chromaticShader = {
@@ -62,11 +63,11 @@ function initScene() {
         vec4 cr = texture2D(tDiffuse, vUv + dir * offset);
         vec4 cg = texture2D(tDiffuse, vUv);
         vec4 cb = texture2D(tDiffuse, vUv - dir * offset * 0.5);
-        vec3 color = vec3(cr.r, cg.g * 1.05, cb.b * 0.65) * flicker;
-        color = mix(color, color * vec3(0.45, 1.18, 1.25), 0.25);
+        vec3 color = vec3(cr.r * 0.85, cg.g * 1.02, cb.b * 1.08) * flicker;
         float energy = max(color.r, max(color.g, color.b));
-        float alpha = smoothstep(0.008, 0.12, energy) * 0.92;
-        gl_FragColor = vec4(color, alpha);
+        float edgeFade = smoothstep(0.49, 0.38, d);
+        float alpha = smoothstep(0.10, 0.42, energy) * edgeFade;
+        gl_FragColor = vec4(color * edgeFade, alpha);
       }
     `,
   };
@@ -86,7 +87,7 @@ function initScene() {
     return new THREE.LineBasicMaterial({
       color,
       transparent: true,
-      opacity: opacity * 0.55,
+      opacity: opacity * 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -416,7 +417,7 @@ function initScene() {
 
       icoWire.rotation.x += 0.008 * step;
       icoWire.rotation.y += 0.012 * step;
-      plasmaCore.material.opacity = (0.28 + Math.sin(t * 2.2) * 0.1 + beat * 0.45) * (sleepy ? 0.45 : 1);
+      plasmaCore.material.opacity = (0.10 + Math.sin(t * 2.2) * 0.04 + beat * 0.22) * (sleepy ? 0.45 : 1);
 
       machinery.rotation.y += 0.003 * step;
       machinery.children.forEach((r) => {
@@ -455,11 +456,11 @@ function initScene() {
     const sx = 1 + (st.sq ?? 0) * 0.05;
     const sy = 1 - (st.sq ?? 0) * 0.04;
     orbGroup.scale.set(sx, sy, 1);
-    renderer.toneMappingExposure = sleepy ? 0.28 : 0.48;
+    renderer.toneMappingExposure = sleepy ? 0.38 : 0.72;
 
     composer.render();
 
-    const drawSize = rad * 3.1;
+    const drawSize = rad * 2.85;
     const shake = (A === 'upset' && (st.actA ?? 0) % 0.9 < 0.32) || st.feel === 'angry' || st.feel === 'shout'
       ? Math.sin(t * 48) * (rad * 0.04) : 0;
 
