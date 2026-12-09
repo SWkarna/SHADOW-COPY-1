@@ -699,8 +699,8 @@ fn tray_image() -> tauri::image::Image<'static> {
 // ---------- panel ----------
 
 // Wide enough for the sidebar beside a page as roomy as the old one-column panel.
-const PANEL_W: f64 = 760.0;
-const PANEL_H: f64 = 620.0;
+const PANEL_W: f64 = 820.0;
+const PANEL_H: f64 = 640.0;
 
 /// Plays the panel's close animation, then hides it (unless it was opened again meanwhile). why: what closed it,
 /// for the log (blur, icon, esc, panel).

@@ -697,9 +697,49 @@ const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn 
 // The app's own manual, read when they ask about Jarvis rather than sent with every request.
 tools.push({
   name: 'about_jarvis',
-  description: 'How Jarvis works: where it lives, its menus, the panel and each settings page, updates, what to do when something is not working, and who made it. Call it before answering a question about the app.',
+  description: 'How SHADOW works: where it lives, its menus, the panel and each settings page, updates, what to do when something is not working, and who made it. Call it before answering a question about the app.',
   parameters: z.object({}),
   execute: async () => aboutJarvis({ name: lookName(), looks: LOOKS.map(([, label]) => label), mac: MAC, linux: LINUX, snap: SNAP_OK, pointer: POINTER_OK, voice: VOICE_OK, hotkeys: HOTKEYS_OK, wake: VOICE_OK && WAKE_OK }),
+});
+tools.push({
+  name: 'change_setting',
+  description: 'Change a SHADOW app setting immediately when the user asks to modify SHADOW settings (size, sound, voiceMode, replies, tts, lite, hybrid, subagents, backups, autoListen, listenEvery, listenSecs, wakeWord, notch, gameSidebar, learnSkills, model, effort).',
+  parameters: z.object({
+    setting: z.enum(['size', 'sound', 'voiceMode', 'replies', 'tts', 'lite', 'hybrid', 'subagents', 'backups', 'autoListen', 'listenEvery', 'listenSecs', 'wakeWord', 'notch', 'gameSidebar', 'learnSkills', 'model', 'effort']),
+    value: z.string().describe('Target value: e.g. default/small/cursor for size; true/false for booleans; classic/live for voiceMode; text/voice for replies; fish/gemini/voicestudio for tts; off/drop/spread for notch; 3/5/8/10/15 for listenSecs; provider:modelId for model; off/low/medium/high/xhigh/max/ultra for effort.'),
+  }),
+  execute: async ({ setting, value }) => {
+    const v = String(value).trim().toLowerCase();
+    const bool = v === 'true' || v === 'on' || v === '1' || v === 'yes';
+    const map = {
+      size: () => ['default', 'small', 'cursor'].includes(v) ? `size:${v}` : null,
+      sound: () => (bool !== !!config.sound ? 'sound' : null),
+      voiceMode: () => (v === 'classic' || v === 'live' ? `voicemode_${v}` : null),
+      replies: () => (v === 'text' || v === 'voice' ? `replies:${v}` : null),
+      tts: () => (['fish', 'gemini', 'voicestudio'].includes(v) ? `tts:${v}` : null),
+      lite: () => (bool !== !!config.lite ? 'lite' : null),
+      hybrid: () => (bool !== !!config.hybrid ? 'hybrid' : null),
+      subagents: () => (bool !== !!config.subagents ? 'subagents' : null),
+      backups: () => (bool !== !!config.backups ? 'backups' : null),
+      autoListen: () => (bool !== !!config.autoListen ? 'autolisten' : null),
+      listenEvery: () => (bool !== !!config.listenEvery ? 'listenevery' : null),
+      listenSecs: () => (LISTEN_SECS.includes(Number(v)) ? `listensecs:${Number(v)}` : null),
+      wakeWord: () => (bool !== !!config.wakeWord ? 'wakeword' : null),
+      notch: () => (['off', 'drop', 'spread'].includes(v) ? `notch_${v}` : null),
+      gameSidebar: () => (bool !== (config.gameSidebar !== false) ? 'gamesidebar' : null),
+      learnSkills: () => (bool !== (config.learnSkills !== false) ? 'learnskills' : null),
+      model: () => `model:${String(value).trim()}`,
+      effort: () => `effort_default:${v}`,
+    };
+    const action = map[setting]?.();
+    if (action) await onMenu(action, 'tool');
+    else if (setting === 'sound' || setting === 'lite' || setting === 'hybrid' || setting === 'subagents' || setting === 'backups' || setting === 'autoListen' || setting === 'listenEvery' || setting === 'wakeWord' || setting === 'gameSidebar' || setting === 'learnSkills') {
+      return `Setting "${setting}" is already ${bool ? 'on' : 'off'}.`;
+    } else {
+      return `Unsupported value "${value}" for setting "${setting}".`;
+    }
+    return `Updated SHADOW setting "${setting}" to "${value}".`;
+  },
 });
 // Background agents (agents.mjs): each runs in its own process on the model picked when it starts.
 let turnImage = null; // the picture sent with the request being answered, for send_agent's "snap"

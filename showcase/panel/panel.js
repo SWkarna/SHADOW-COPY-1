@@ -261,10 +261,15 @@
   });
   function mark(page, why) {
     const b = $(`nav-${page}`);
-    b.classList.toggle('flag', !!why);
-    let sr = b.querySelector('.sr-only');
-    if (why && !sr) b.append(sr = el('span', { className: 'sr-only' }));
-    if (sr) { if (why) sr.textContent = ` (${why})`; else sr.remove(); }
+    if (b) {
+      b.classList.toggle('flag', !!why);
+      let sr = b.querySelector('.sr-only');
+      if (why && !sr) b.append(sr = el('span', { className: 'sr-only' }));
+      if (sr) { if (why) sr.textContent = ` (${why})`; else sr.remove(); }
+    }
+    const mod = modOf(page);
+    const mb = $(`mod-${mod}`);
+    if (mb) mb.classList.toggle('flag', MODULES[mod].some((p) => $(`nav-${p}`)?.classList.contains('flag')));
   }
 
   // ---------------------------------------------------------------- live Jarvis
@@ -651,14 +656,15 @@
       p.method === 'key' || p.key ? keyForm(p.id, p.label, (key, kind) => send({ type: 'panel_key', provider: p.id, kind, key }), p.kinds) : null)),
     { label: 'Accounts', pin: accounts.findIndex((p) => p.id === ui.key) });
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
-    const tabs = [['default', 'Default'], hybrid ? ['hybrid', 'Hybrid'] : null, crew ? ['crew', 'Subagents'] : null, backups ? ['backups', 'Backups'] : null, ['accounts', 'Accounts']].filter(Boolean);
+    const tabs = [['default', 'Models & Routing'], ['accounts', 'Accounts & Keys']];
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const head = el('div', { className: 'mhead' }, tabRow('Model', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
     if (t === 'accounts') return [head, tabPanel('model-panel', t, scoreCard, vaultCard, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('h2', { textContent: 'OAuth & Local Runtimes' }), el('p', { textContent: 'Sign in with Claude / ChatGPT or connect local servers (Ollama, LM Studio).' })), box)), foot(null, nav)];
-    return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Which AI answers you.', null,
-      select ?? el('p', { className: 'empty', textContent: 'Sign in on the Accounts tab first.' }),
+    const defaultCard = group('Primary AI Core', 'Default model, reasoning effort, and Lite mode.', null,
+      select ?? el('p', { className: 'empty', textContent: 'Connect a provider on Accounts & Keys first.' }),
       effortRow('default', model, true),
-      toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'))]))];
+      toggle('Lite mode', 'For small or local models. Fewer features.', state.lite, () => act('lite'), 'lite'));
+    return [head, tabPanel('model-panel', t, el('div', { className: 'brain-stack' }, defaultCard, hybrid, crew, backups))];
   }
   // Hybrid models: a fast default for chatting, and the jobs that switch to a model picked here, then back. Shown once
   // an account is signed in. Each job's value is '' (the default model) or 'provider:modelId'.
@@ -1252,36 +1258,63 @@
     clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.hidden = true; }, copy ? 20000 : bad ? 9000 : 5000);
   }
 
-  // ---------------------------------------------------------------- sidebar and keys
+  // ---------------------------------------------------------------- Top-Dock 5-Module Cockpit
+  const MODULES = {
+    command: ['home'],
+    brain: ['model', 'memory', 'secondbrain', 'abilities'],
+    io: ['speaking', 'listening', 'shortcuts'],
+    core: ['appearance', 'general'],
+    system: ['whatsnew'],
+  };
+  const modLast = { command: 'home', brain: 'model', io: 'speaking', core: 'appearance', system: 'whatsnew' };
+  const modOf = (page) => Object.keys(MODULES).find((m) => MODULES[m].includes(page)) ?? 'command';
   const TABS = Object.keys(PANES);
   const navi = (t) => $(`nav-${t}`);
   function show(name, focus = false) {
-    // Pages that became Abilities tabs (and Memory's old Skills tab) open that tab.
     if (ABILITY_TABS.some(([id]) => id === name)) { ui.tabs.abilities = name; name = 'abilities'; }
     if (!PANES[name]) name = name === 'settings' ? 'model' : 'home';
     const changed = name !== tab;
     if (!changed && !focus) return;
     tab = name;
+    const mod = modOf(name);
+    modLast[mod] = name;
     disarm(); ui.key = null; ui.rec = null;
+    for (const m of Object.keys(MODULES)) {
+      const mb = $(`mod-${m}`);
+      if (mb) { if (m === mod) mb.setAttribute('aria-current', 'page'); else mb.removeAttribute('aria-current'); }
+    }
+    const sub = $('subdock');
+    if (sub) sub.hidden = MODULES[mod].length <= 1;
     for (const t of TABS) {
-      if (t === name) navi(t).setAttribute('aria-current', 'page'); else navi(t).removeAttribute('aria-current');
+      const nb = navi(t);
+      if (nb) {
+        nb.hidden = !MODULES[mod].includes(t);
+        if (t === name) nb.setAttribute('aria-current', 'page'); else nb.removeAttribute('aria-current');
+      }
       $(`pane-${t}`).hidden = t !== name;
     }
     $('pane-' + name).closest('.body').scrollTop = 0;
     render(null, changed);
     const t = navi(name);
-    if (changed) { t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping'); }
-    if (focus) t.focus();
+    if (changed && t && !sub?.hidden) { t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping'); }
+    if (focus) (sub?.hidden ? $(`mod-${mod}`) : t)?.focus();
   }
-  document.querySelector('.side').addEventListener('animationend', (e) => e.target.classList.remove('ping'));
-  for (const t of TABS) navi(t).addEventListener('click', () => show(t));
-  // Up and down walk the sidebar (Home and End jump to its ends); Tab goes on into the page.
-  document.querySelector('.side').addEventListener('keydown', (e) => {
-    const i = TABS.indexOf(e.target.dataset?.page);
+  const topDock = document.querySelector('.topdock'), subDock = $('subdock');
+  for (const m of Object.keys(MODULES)) $(`mod-${m}`)?.addEventListener('click', () => show(modLast[m] ?? MODULES[m][0]));
+  topDock?.addEventListener('keydown', (e) => {
+    const m = e.target.dataset?.mod, keys = Object.keys(MODULES), i = keys.indexOf(m);
     if (i < 0) return;
-    const n = TABS.length;
-    const j = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-    if (j >= 0) { e.preventDefault(); show(TABS[j], true); }
+    const j = e.key === 'ArrowRight' ? (i + 1) % keys.length : e.key === 'ArrowLeft' ? (i + keys.length - 1) % keys.length : -1;
+    if (j >= 0) { e.preventDefault(); const nm = keys[j]; show(modLast[nm] ?? MODULES[nm][0]); $(`mod-${nm}`)?.focus(); }
+  });
+  subDock?.addEventListener('animationend', (e) => e.target.classList.remove('ping'));
+  for (const t of TABS) navi(t)?.addEventListener('click', () => show(t));
+  subDock?.addEventListener('keydown', (e) => {
+    const mod = modOf(tab), list = MODULES[mod], i = list.indexOf(e.target.dataset?.page);
+    if (i < 0) return;
+    const n = list.length;
+    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (j >= 0) { e.preventDefault(); show(list[j], true); }
   });
   // Changing a shortcut on the Shortcuts page: the next key with Control, Option (Alt) or Command (Win) is the new one.
   const KEY_CODE = /^(Key[A-Z]|Digit\d|F\d{1,2}|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
