@@ -845,6 +845,9 @@
             link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add a ${T} key` }),
             hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
         local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
+      group('Reply language', 'Choose English, Hindi, Hinglish, or match your own.', null,
+        picks('Reply language', [['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi'], ['hinglish', 'Hinglish']], state.replyLang ?? 'auto', (x) => act(`replylang:${x}`), 'replylang',
+          { auto: 'Match the language you speak or write.', en: 'Always reply in English.', hi: 'Reply in Hindi (Devanagari).', hinglish: 'Reply in natural Hinglish (Hindi + English in Roman script).' })),
     ];
   }
   // Which mic I listen on (from #59, by overspend1): automatic (the system's default, or on a Mac the built-in mic while
@@ -1008,11 +1011,87 @@
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
       group('Help', null, null,
         el('div', { className: 'links' },
+          link('Auto-Fix SHADOW', () => act('autofix'), { k: 'autofix', aria: 'Diagnose and repair local runtime, voice, and config issues' }),
           link('Setup guide', () => act('setup', true), { k: 'setup' }),
           link('Show logs', () => act('logs'), { k: 'logs' }),
           link('Save diagnostics', () => act('diagnostics'), { k: 'diagnostics', aria: 'Save a diagnostics file to send when something goes wrong' }),
           // Only once there is one: the latest error anyone saw, in full, for pasting into a report.
           state.problem ? link('Copy last error', copyProblem, { k: 'copy-problem' }) : null)),
+    ];
+  }
+  // ---------------------------------------------------------------- Local AI
+  function localAiPage() {
+    const hw = state.localHw;
+    const job = state.localJob;
+    const fix = state.autoFix;
+    const mode = state.routingMode ?? 'cloud';
+    const ol = {
+      installed: !!hw?.ollamaInstalled,
+      running: !!hw?.ollamaRunning,
+      models: hw?.installedModels ?? [],
+      version: hw?.ollamaVersion ?? '',
+    };
+    const installedSet = new Set(ol.models);
+    const customPull = () => {
+      const inp = document.getElementById('local-custom-model');
+      const v = inp?.value.trim();
+      if (!v) return note('Enter an Ollama model tag, e.g. qwen2.5-coder:7b', true);
+      act(`local_pull:${v}`);
+    };
+    const hwSummary = hw
+      ? `${hw.ramGb ?? '?'} GB RAM · ${hw.gpu ?? 'CPU'}${hw.vramGb ? ` (${hw.vramGb} GB VRAM)` : ''} · ${hw.freeDiskGb ?? '?'} GB free`
+      : 'Click Scan Hardware to inspect RAM, GPU, disk, and local runtimes.';
+    const olStatus = !hw ? 'Not scanned yet' : ol.running ? `Running · ${ol.models.length} model${ol.models.length === 1 ? '' : 's'} ready` : ol.installed ? 'Installed · Stopped' : 'Not installed';
+    return [
+      group('Routing mode', 'Choose between cloud, combine, or 100% private offline local AI.', null,
+        picks('Routing mode', [['cloud', 'Cloud'], ['combine', 'Combine (Local + Cloud)'], ['local', 'Private Local']], mode, (x) => act(`routing:${x}`), 'routing', {
+          cloud: 'Use your selected cloud provider or configured fallback.',
+          combine: 'Run local Ollama/LM Studio first; escalate to cloud for web search or heavy coding.',
+          local: '100% offline on-device execution. Zero cloud fallback.',
+        })),
+      group('Hardware & runtime', hwSummary, null,
+        el('div', { className: 'setting' },
+          el('span', {}, 'Ollama Runtime', el('small', { className: ol.running ? '' : 'bad', textContent: olStatus })),
+          el('span', { className: 'row-btns' },
+            link('Scan', () => act('local_scan'), { k: 'local_scan' }),
+            !ol.installed ? btn('1-Click Install Ollama', () => act('local_install_ollama'), { k: 'local_install_ollama', kind: 'primary' }) : null,
+            ol.installed && !ol.running ? btn('Start Ollama', () => act('local_start_ollama'), { k: 'local_start_ollama', kind: 'primary' }) : null,
+            link('Auto-Fix SHADOW', () => act('autofix'), { k: 'local_autofix' }))),
+        hw ? el('div', { className: 'setting' },
+          el('span', {}, 'LM Studio', el('small', { textContent: hw.lmStudioRunning ? 'Running on port 1234' : 'Not detected on port 1234' })),
+          el('span', { className: 'row-btns' },
+            el('span', { className: 'why', textContent: `Tier: ${(hw.tier ?? 'low').toUpperCase()}` }))) : null,
+        job ? el('div', { className: 'local-progress' },
+          el('div', { className: 'local-progress-head' },
+            el('span', { textContent: job.status ?? 'Working…' }),
+            job.pct != null ? el('span', { textContent: `${job.pct}%` }) : null),
+          el('div', { className: 'local-progress-track' },
+            el('div', { className: 'local-progress-fill', style: job.pct != null ? `width:${job.pct}%` : 'width:40%' }))) : null,
+        fix ? el('div', { className: 'autofix-box' },
+          el('p', { className: 'sub', textContent: `Auto-Fix Status: ${fix.status.toUpperCase()}` }),
+          fix.fixed?.length ? el('p', { className: 'why wrap', textContent: `Fixed: ${fix.fixed.join(' · ')}` }) : null,
+          fix.remaining?.length ? el('p', { className: 'why wrap bad', textContent: `Needs attention: ${fix.remaining.join(' · ')}` }) : null) : null),
+      group('Recommended local models', 'Tailored to your hardware. Click once to pull and activate.', null,
+        ...(hw?.recommendations?.length ? hw.recommendations.map((r) => {
+          const has = installedSet.has(r.id) || [...installedSet].some((m) => m.startsWith(r.id.split(':')[0] + ':'));
+          return el('div', { className: 'local-rec' },
+            el('div', { className: 'local-rec-info' },
+              el('strong', { textContent: `${r.name} (${r.sizeGb} GB)` }),
+              el('small', { textContent: `${r.purpose} · ${r.fit} — ${r.reason}` })),
+            btn(has ? 'Use Model' : 'Install & Use', () => act(`local_pull:${r.id}`), { k: `pull-${r.id}`, kind: has ? 'ghost' : 'primary' }));
+        }) : [el('p', { className: 'why', textContent: 'Scan hardware to see tailored model picks.' })]),
+        el('div', { className: 'local-custom' },
+          el('input', { id: 'local-custom-model', className: 'px field', type: 'text', placeholder: 'Custom Ollama tag (e.g. llama3.2:3b)', 'aria-label': 'Custom Ollama model tag' }),
+          btn('Pull Model', customPull, { k: 'local_custom_pull' }))),
+      group('Voice & reply language', 'Mandatory English, Hindi, and Hinglish support with voice output.', null,
+        picks('Reply language', [['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi'], ['hinglish', 'Hinglish']], state.replyLang ?? 'auto', (x) => act(`replylang:${x}`), 'local-replylang', {
+          auto: 'Match whatever language you speak or write.',
+          en: 'Always respond in English.',
+          hi: 'हिंदी (Devanagari) में उत्तर दें।',
+          hinglish: 'Hinglish (Hindi + English in Roman script) में बात करें।',
+        }),
+        el('div', { className: 'links' },
+          link('Voice & TTS Settings →', () => show('speaking', true), { k: 'goto-speaking' }))),
     ];
   }
   // ---------------------------------------------------------------- Second brain
@@ -1171,7 +1250,7 @@
   }
 
   // ---------------------------------------------------------------- render
-  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
+  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, localai: localAiPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
@@ -1223,7 +1302,7 @@
   // ---------------------------------------------------------------- Top-Dock 5-Module Cockpit
   const MODULES = {
     command: ['home'],
-    brain: ['model', 'memory', 'secondbrain', 'abilities'],
+    brain: ['model', 'localai', 'memory', 'secondbrain', 'abilities'],
     io: ['speaking', 'listening', 'shortcuts'],
     core: ['appearance', 'general'],
     system: ['whatsnew'],

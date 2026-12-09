@@ -1,0 +1,86 @@
+// Self-healing / Auto-Fix diagnostics & repair engine for SHADOW.
+// Users can trigger this from a 1-click button OR by asking SHADOW "fix yourself" / "auto fix".
+import fs from 'node:fs';
+import { probeOllamaStatus, startOllamaDaemon } from './localsetup.mjs';
+
+export async function runAutoFix({
+  dataDir,
+  config,
+  saveConfig,
+  syncLocal,
+  ensureModel,
+  refreshAuth,
+  voiceModel,
+  startVoiceDownload,
+  tts,
+  speech,
+  needsVoiceModel,
+}) {
+  const fixed = [];
+  const remaining = [];
+
+  // 1. Ensure data & logs directory exist
+  try {
+    if (dataDir && !fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+      fixed.push('Recreated missing SHADOW Data directory.');
+    }
+  } catch (e) {
+    remaining.push(`Data directory error: ${e.message}`);
+  }
+
+  // 2. Local runtime (Ollama): if installed or local mode active, ensure daemon is up & synced
+  try {
+    const ol = await probeOllamaStatus();
+    if (ol.installed && !ol.running) {
+      const started = await startOllamaDaemon();
+      if (started.ok) fixed.push('Started Ollama local runtime.');
+      else remaining.push(`Ollama: ${started.error}`);
+    }
+    if (syncLocal) {
+      await syncLocal();
+      fixed.push('Re-synced local model endpoints.');
+    }
+  } catch (e) {
+    remaining.push(`Local runtime check failed: ${e.message}`);
+  }
+
+  // 3. Refresh auth & repair stale/disconnected active model
+  try {
+    if (refreshAuth) await refreshAuth();
+    const prevModel = config.model;
+    if (ensureModel && !ensureModel()) {
+      remaining.push('No AI provider or local model is connected yet. Connect one in My Brain → Accounts or Local AI.');
+    } else if (config.model !== prevModel) {
+      fixed.push(`Switched stale model to working model (${config.model}).`);
+    }
+  } catch (e) {
+    remaining.push(`Model check failed: ${e.message}`);
+  }
+
+  // 4. Windows/Linux speech recognition model check
+  try {
+    if (needsVoiceModel && voiceModel && voiceModel.status !== 'ready') {
+      if (startVoiceDownload) {
+        startVoiceDownload();
+        fixed.push('Started downloading/repairing offline speech recognition model.');
+      } else {
+        remaining.push('Offline speech recognition model is missing.');
+      }
+    }
+  } catch (e) {
+    remaining.push(`Voice model check failed: ${e.message}`);
+  }
+
+  // 5. TTS / Spoken replies check
+  try {
+    if (config.replies === 'voice' && speech && !speech.on) {
+      config.replies = 'text';
+      saveConfig?.();
+      fixed.push('Switched replies to Text only because the selected voice provider has no key yet.');
+    }
+  } catch {}
+
+  const status = remaining.length === 0 ? (fixed.length ? 'repaired' : 'healthy') : 'needs_user';
+  return { status, fixed, remaining };
+}
