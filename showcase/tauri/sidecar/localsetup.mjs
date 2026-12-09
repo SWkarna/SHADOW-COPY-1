@@ -82,8 +82,12 @@ export async function probeLmStudio(baseUrl = 'http://127.0.0.1:1234/v1') {
   }
 }
 
-/** Pure tier classifier for testability. */
+/** Pure tier classifier for testability. CPU-only / iGPU laptops (<4 GB VRAM) use fast 'low' tier. */
 export function classifyHardware({ ramGb, vramGb }) {
+  if (!vramGb || vramGb < 4) {
+    if ((ramGb || 0) >= 32) return 'mid';
+    return 'low';
+  }
   const effective = Math.max(ramGb || 0, (vramGb || 0) * 1.5);
   if (effective >= 40) return 'ultra';
   if (effective >= 20) return 'high';
@@ -97,8 +101,14 @@ export function recommendLocalModels(hw) {
   const catalog = {
     low: [
       {
-        id: 'qwen3.5:4b', name: 'Qwen 2.5 3B Instruct', sizeGb: 2.1, purpose: 'Fast Chat + Tools (No Ollama Needed)', fit: 'Recommended',
-        reason: 'Runs smoothly on 8 GB RAM / CPU.',
+        id: 'qwen2.5:1.5b', name: 'Qwen 2.5 1.5B Instruct', sizeGb: 1.0, purpose: 'Ultra-Fast Chat (1-3s on Laptop CPU)', fit: 'Recommended',
+        reason: 'Instant replies on CPU-only / integrated-GPU laptops.',
+        ggufFile: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
+        ggufUrl: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true',
+      },
+      {
+        id: 'qwen3.5:4b', name: 'Qwen 2.5 3B Instruct', sizeGb: 2.1, purpose: 'Balanced Chat + Tools (3-6s)', fit: 'Compatible',
+        reason: 'Smarter reasoning & Hindi/Hinglish while still fast on CPU.',
         ggufFile: 'qwen2.5-3b-instruct-q4_k_m.gguf',
         ggufUrl: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf?download=true',
       },
@@ -363,7 +373,9 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
     await new Promise((r) => setTimeout(r, 400));
   }
   const port = new URL(baseUrl).port || '11435';
-  const threads = String(Math.max(2, (os.cpus()?.length || 4) - 1));
+  const threads = String(Math.max(2, Math.min(4, os.cpus()?.length || 4)));
+  const { gpu, vramGb } = await detectGpu().catch(() => ({ gpu: '', vramGb: 0 }));
+  const hasDiscreteGpu = /nvidia|geforce|rtx|gtx|radeon rx/i.test(gpu) && (vramGb || 0) >= 4;
   let exitedCode = null;
   try {
     const child = spawn(bin, [
@@ -371,10 +383,10 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
       '--alias', alias,
       '--host', '127.0.0.1',
       '--port', port,
-      '--ctx-size', '16384',
+      '--ctx-size', hasDiscreteGpu ? '16384' : '4096',
       '--threads', threads,
       '--jinja',
-      '-ngl', 'auto',
+      '-ngl', hasDiscreteGpu ? 'auto' : '0',
     ], {
       cwd: path.dirname(bin),
       detached: true,

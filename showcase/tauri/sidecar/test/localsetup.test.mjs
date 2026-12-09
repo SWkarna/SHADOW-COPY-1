@@ -11,6 +11,7 @@ import { runAutoFix } from '../autofix.mjs';
 
 test('classifyHardware maps RAM and VRAM into expected tiers', () => {
   assert.equal(classifyHardware({ ramGb: 8, vramGb: 0 }), 'low');
+  assert.equal(classifyHardware({ ramGb: 16, vramGb: 0 }), 'low');
   assert.equal(classifyHardware({ ramGb: 16, vramGb: 4 }), 'mid');
   assert.equal(classifyHardware({ ramGb: 24, vramGb: 8 }), 'high');
   assert.equal(classifyHardware({ ramGb: 16, vramGb: 16 }), 'high');
@@ -26,8 +27,9 @@ test('recommendLocalModels returns tailored non-empty recommendations per tier',
       assert.ok(r.ggufFile && r.ggufUrl && r.ggufUrl.startsWith('https://'), `expected ggufUrl for ${r.id}`);
     }
   }
-  assert.equal(recommendLocalModels({ ramGb: 8, vramGb: 0 })[0].id, 'qwen3.5:4b');
-  assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen3.5:4b');
+  assert.equal(recommendLocalModels({ ramGb: 8, vramGb: 0 })[0].id, 'qwen2.5:1.5b');
+  assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen2.5:1.5b');
+  assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 4 })[0].id, 'qwen3.5:4b');
 });
 
 test('pickLlamaReleaseAsset selects self-contained Vulkan/CPU, macOS, and Linux assets', () => {

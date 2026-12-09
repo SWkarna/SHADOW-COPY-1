@@ -1,7 +1,7 @@
 // Lite mode (#73): a lighter agent for small and local models (a ~4B model can't drive the full Jarvis). A short
 // prompt, a few flat tools, a short history and few steps; asked for what only the full Jarvis does, it says so
 // instead of trying. Cards stay: a reply with "- " points already shows on one, with no tool.
-export const LITE_TOOLS = new Set(['remember_commitment', 'update_commitment', 'snooze_reminder', 'list_commitments', 'show_list', 'forget_fact', 'open', 'web_search', 'about_jarvis', 'get_settings', 'change_setting', 'open_panel', 'auto_fix', 'inspect_local_ai', 'setup_local_ai']);
+export const LITE_TOOLS = new Set(['remember_commitment', 'update_commitment', 'list_commitments', 'open', 'web_search', 'change_setting', 'auto_fix', 'setup_local_ai']);
 export const LITE_BUDGET = 3_500; // keep local model history compact so laptop CPUs respond in seconds
 export const LITE_TURNS = 4; // model calls a request may take (the full agent: 24)
 
