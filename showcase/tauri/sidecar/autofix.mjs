@@ -84,12 +84,16 @@ export async function runAutoFix({
     remaining.push(`Voice model check failed: ${e.message}`);
   }
 
-  // 5. TTS / Spoken replies check
+  // 5. TTS / Spoken replies check: if VoiceStudio is selected & offline, switch to Built-in Local Voice
   try {
-    if (config.replies === 'voice' && speech && !speech.on) {
-      config.replies = 'text';
+    if (config.tts === 'voicestudio' && speech && !speech.local?.ok) {
+      config.tts = 'local';
       saveConfig?.();
-      fixed.push('Switched replies to Text only because the selected voice provider has no key yet.');
+      fixed.push('Switched offline voice from VoiceStudio to Built-in Local Voice (no external app needed).');
+    } else if (config.replies === 'voice' && speech && !speech.on) {
+      config.tts = 'local';
+      saveConfig?.();
+      fixed.push('Enabled Built-in Local Voice (100% offline) so spoken replies work without a cloud key.');
     }
   } catch {}
 

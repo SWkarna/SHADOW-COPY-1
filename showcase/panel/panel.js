@@ -795,13 +795,15 @@
       ) : null,
     ];
   }
-  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio' };
+  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', local: 'Built-in Local', voicestudio: 'VoiceStudio' };
   function speakingPage() {
     // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
-    // from; Gemini has a list of voices and two models; VoiceStudio runs on this computer and needs no key.
-    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', hasKey = local || !!state[`${tts}Key`];
+    // from; Gemini has a list of voices and two models; Built-in Local & VoiceStudio need no key.
+    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], studio = tts === 'voicestudio', sysLocal = tts === 'local', freeLocal = studio || sysLocal, hasKey = freeLocal || !!state[`${tts}Key`];
     // Gemini can speak with the key the AI already has (the Model page), until the voice gets one of its own.
     const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
+    const vs = state.studio ?? { checking: true };
+    const sysVoices = state.localVoices?.length ? state.localVoices : [{ id: '', name: 'System Default Voice' }];
     return [
       group('Voice mode', 'How I talk with you.', null,
         picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
@@ -813,11 +815,21 @@
         }, 'replies', { text: 'I answer in writing only.', voice: `I say my answers out loud too, in the voice below${hasKey ? '' : `. Needs a ${T} key`}.` }),
         el('p', { className: 'sub', textContent: 'Voice provider' }),
         picks('Voice provider', Object.entries(TTS_NAMES), tts, (x) => {
-          if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); } // its key field opens with it
+          if (x !== 'voicestudio' && x !== 'local' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); } // its key field opens with it
           act(`tts:${x}`);
-        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
+        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", local: '100% offline Windows/Mac built-in voice. No internet, no API key, no extra app needed.', voicestudio: 'The separate VoiceStudio app on this computer (must be running separately).' }),
+        sysLocal ? el('div', { className: 'reveal', 'data-anim': 'sys-voice' },
+          el('p', { className: 'sub', textContent: 'Built-in offline voice' }),
+          el('span', { className: 'px field select' },
+            el('select', { 'aria-label': 'Built-in offline voice', 'data-k': 'localvoice', on: { change: (e) => act(`localvoice:${e.target.value}`) } },
+              sysVoices.map((v) => el('option', { value: v.id, textContent: v.name, selected: (state.localVoice ?? '') === v.id })))),
+          el('p', { className: 'why', textContent: 'Runs 100% offline on this device. Zero VoiceStudio or Gemini needed.' })) : null,
+        studio ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
+        studio && !vs.checking && !vs.ok ? el('div', { className: 'autofix-box' },
+          el('p', { className: 'why wrap bad', textContent: 'Problem: VoiceStudio is a separate external app and is not running on this PC.' }),
+          el('p', { className: 'why wrap', textContent: 'Solution: Switch to Built-in Local Voice for instant 100% offline voice without installing any external app.' }),
+          btn('Use Built-in Local Voice', () => { act('tts:local'); act('replies:voice'); }, { k: 'fix-use-local-voice', kind: 'primary' })) : null,
+        studio ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
           el('p', { className: 'sub', textContent: 'How much it speaks' }),
           picks('How much it speaks', [['short', 'Short'], ['medium', 'Medium'], ['full', 'Everything']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak'),
           el('p', { className: 'why wrap', textContent: 'VoiceStudio is slow. The full answer always shows as text.' })) : null,
@@ -839,12 +851,12 @@
             Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
           el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? "No credit left, so it's on Fish's free tier" : WHY[state.fishModel] ?? '' }),
         ) : null,
-        local ? null : el('div', { className: 'setting' },
+        freeLocal ? null : el('div', { className: 'setting' },
           el('span', {}, `${T} key`, el('small', { textContent: shared ? 'Shared with the Model page' : hasKey ? `Saved in ${where()}` : 'Needed for spoken replies' })),
           el('span', { className: 'row-btns' },
             link(ui.key === tts ? 'Cancel' : shared ? 'Use another' : hasKey ? 'Change' : 'Add', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Change the ${T} key` : `Add a ${T} key` }),
             hasKey && !shared && ui.key !== tts ? armed('Remove', 'Confirm', `${tts}key-remove`, `${tts}key_remove`, `Remove the ${T} key`) : null)),
-        local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
+        freeLocal ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
       group('Reply language', 'Choose English, Hindi, Hinglish, or match your own.', null,
         picks('Reply language', [['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi'], ['hinglish', 'Hinglish']], state.replyLang ?? 'auto', (x) => act(`replylang:${x}`), 'replylang',
           { auto: 'Match the language you speak or write.', en: 'Always reply in English.', hi: 'Reply in Hindi (Devanagari).', hinglish: 'Reply in natural Hinglish (Hindi + English in Roman script).' })),
@@ -1099,15 +1111,32 @@
         ol.installed ? el('div', { className: 'local-custom' },
           el('input', { id: 'local-custom-model', className: 'px field', type: 'text', placeholder: 'Custom Ollama tag (e.g. llama3.2:3b)', 'aria-label': 'Custom Ollama model tag' }),
           btn('Pull Ollama', customPull, { k: 'local_custom_pull' })) : null),
-      group('Voice & reply language', 'Mandatory English, Hindi, and Hinglish support with voice output.', null,
+      group('Private local voice & language', '100% offline local voice (no VoiceStudio or Gemini needed) + Auto English/Hindi/Hinglish.', null,
+        picks('Local voice output', [['text', 'Text only'], ['voice', 'Built-in Local Voice (Offline)']], state.replies === 'voice' && state.tts === 'local' ? 'voice' : 'text', (x) => {
+          if (x === 'voice') { act('tts:local'); act('replies:voice'); }
+          else act('replies:text');
+        }, 'local-voice-mode', {
+          text: 'Show answers on screen in text only.',
+          voice: 'Speak answers out loud 100% offline using Built-in Local Voice (no internet or external app needed).',
+        }),
+        el('p', { className: 'sub', textContent: 'Offline system voice' }),
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'Offline system voice', 'data-k': 'local-sys-voice', on: { change: (e) => act(`localvoice:${e.target.value}`) } },
+            (state.localVoices?.length ? state.localVoices : [{ id: '', name: 'System Default Voice' }]).map((v) =>
+              el('option', { value: v.id, textContent: v.name, selected: (state.localVoice ?? '') === v.id })))),
+        el('p', { className: 'sub', textContent: 'Reply language' }),
         picks('Reply language', [['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi'], ['hinglish', 'Hinglish']], state.replyLang ?? 'auto', (x) => act(`replylang:${x}`), 'local-replylang', {
-          auto: 'Match whatever language you speak or write.',
+          auto: 'Automatically match whatever language you speak or write.',
           en: 'Always respond in English.',
           hi: 'हिंदी (Devanagari) में उत्तर दें।',
           hinglish: 'Hinglish (Hindi + English in Roman script) में बात करें।',
         }),
-        el('div', { className: 'links' },
-          link('Voice & TTS Settings →', () => show('speaking', true), { k: 'goto-speaking' }))),
+        (state.tts === 'voicestudio' && !state.studio?.ok) || (mode === 'local' && !sr.running && !ol.running) || (mode === 'local' && !state.lite) ? el('div', { className: 'autofix-box' },
+          el('p', { className: 'sub', textContent: 'Detected Issue & 1-Click Solution' }),
+          state.tts === 'voicestudio' && !state.studio?.ok ? el('p', { className: 'why wrap bad', textContent: 'Problem: VoiceStudio is offline/not installed → Solution: Switch to Built-in Local Voice (no extra app needed).' }) : null,
+          mode === 'local' && !sr.running && !ol.running ? el('p', { className: 'why wrap bad', textContent: 'Problem: Local AI runtime is stopped → Solution: Click Fix Now to auto-start your local model.' }) : null,
+          mode === 'local' && !state.lite ? el('p', { className: 'why wrap bad', textContent: 'Problem: Full prompt mode slows down local 7B models ("..." dots) → Solution: Enable Lite speed mode.' }) : null,
+          btn('Fix Now (Auto-Repair)', () => { if (mode === 'local' && !state.lite) act('lite'); act('autofix'); }, { k: 'local-fix-now', kind: 'primary' })) : null),
     ];
   }
   // ---------------------------------------------------------------- Second brain

@@ -34,6 +34,7 @@ import { briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
 import { downloadGgufModel, inspectHardware, installOllamaOneClick, installShadowRuntime, listDownloadedGgufs, pullOllamaModel, recommendLocalModels, startOllamaDaemon, startShadowRuntime } from './localsetup.mjs';
+import { listSystemVoices } from './localvoice.mjs';
 import { runAutoFix } from './autofix.mjs';
 import { cleanWakeName, wakeName } from './wakename.mjs';
 import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voicemode.mjs';
@@ -156,6 +157,7 @@ const DEFAULTS = {
   routingMode: 'cloud', // 'cloud' | 'local' (100% private offline) | 'combine' (local-first + cloud escalation)
   replyLang: 'auto', // 'auto' | 'en' | 'hi' | 'hinglish'
   activeGguf: '', // path or filename of active built-in GGUF model for SHADOW Built-in Runtime
+  localVoice: '', // OS built-in offline TTS voice name (e.g. Microsoft David Desktop)
 };
 const LINUX = process.platform === 'linux';
 // Linux: "x11" or "wayland" (the app says which). Wayland keeps apps from seeing the pointer over other apps and
@@ -235,7 +237,8 @@ if (brainMigrated) saveConfig();
 const TTS = {
   fish: { id: 'fish', name: 'Fish Audio', secret: 'fish-audio', site: 'fish.audio' },
   gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com' },
-  // On this computer: no key, never falls back to a paid service when it isn't running.
+  // On this computer: no key, 100% offline.
+  local: { id: 'local', name: 'Built-in Local', local: true },
   voicestudio: { id: 'voicestudio', name: 'VoiceStudio', local: true },
 };
 const tts = () => TTS[config.tts] ?? TTS.fish;
@@ -289,7 +292,8 @@ async function syncGeminiVoiceKey() {
 function aimSpeaker(id) {
   speech.setProvider(id);
   speech.setStudioSpeak?.(config.studioSpeak); // how much VoiceStudio says out loud
-  if (TTS[id]?.local) speech.setLocalVoice(studioVoice());
+  if (id === 'local') speech.setSysVoice?.(config.localVoice || null);
+  else if (id === 'voicestudio') speech.setLocalVoice(studioVoice());
   else if (id === 'gemini') { speech.setVoice(geminiVoice()); speech.setModel(config.geminiModel); }
   else { speech.setVoice(lookVoice()); speech.setModel(config.fishModel); }
 }
@@ -466,9 +470,14 @@ async function refreshAuthNow() {
 // it's loaded (until then gg-core may guess 4k). local.status: each connected server's last answer, by id.
 const servers = () => [SHADOW_LOCAL, ...serverList(config.localServers)];
 const local = { windows: new Map(), status: new Map(), warned: new Set() };
-let localHw = null, localJob = null, autoFixReport = null;
+let localHw = null, localJob = null, autoFixReport = null, localVoices = [];
 async function refreshHardware() {
-  localHw = await inspectHardware(DATA_DIR).catch(() => localHw);
+  const [hw, voices] = await Promise.all([
+    inspectHardware(DATA_DIR).catch(() => localHw),
+    listSystemVoices().catch(() => localVoices),
+  ]);
+  localHw = hw;
+  if (voices?.length) localVoices = voices;
   panel();
   return localHw;
 }
@@ -791,7 +800,7 @@ tools.push({
       sound: () => (bool !== !!config.sound ? 'sound' : null),
       voiceMode: () => (v === 'classic' || v === 'live' ? `voicemode_${v}` : null),
       replies: () => (v === 'text' || v === 'voice' ? `replies:${v}` : null),
-      tts: () => (['fish', 'gemini', 'voicestudio'].includes(v) ? `tts:${v}` : null),
+      tts: () => (['fish', 'gemini', 'local', 'voicestudio'].includes(v) ? `tts:${v}` : null),
       geminiVoice: () => { const g = GEMINI_VOICES.find((x) => x.id.toLowerCase() === v); return g ? `geminivoice:${g.id}` : null; },
       studioSpeak: () => (['short', 'medium', 'full'].includes(v) ? `studiospeak_${v}` : null),
       lite: () => (bool !== !!config.lite ? 'lite' : null),
@@ -2507,6 +2516,8 @@ function panelState() {
     login: login.supported ? { on: login.on } : null,
     routingMode: config.routingMode ?? 'cloud',
     replyLang: config.replyLang ?? 'auto',
+    localVoice: config.localVoice ?? '',
+    localVoices,
     localHw,
     localJob,
     autoFix: autoFixReport,
@@ -2768,6 +2779,7 @@ async function onMenu(id, via) {
   else if (id === 'geminikey') voiceKeyLogin({ provider: 'gemini' });
   else if (id === 'geminikey_remove') removeVoiceKey('gemini');
   else if (id.startsWith('tts:')) setTts(id.slice(4));
+  else if (id.startsWith('localvoice:')) { config.localVoice = id.slice(11); saveConfig(); speech.setSysVoice?.(config.localVoice || null); menu(); }
   else if (id.startsWith('geminivoice:')) setGeminiVoice(id.slice(12));
   else if (id.startsWith('studiovoice:')) setStudioVoice(id.slice(12));
   else if (id === 'voicestudio_check') { await speech.checkLocal(); menu(); if (onboarding) obState(); }
@@ -2862,8 +2874,18 @@ async function onMenu(id, via) {
       const preferred = locals.find((m) => parseLocalModelId(m.id)?.endpointId === SHADOW_LOCAL.id) ?? locals[0];
       if (preferred) { config.provider = 'local'; config.model = preferred.id; saveConfig(); }
     }
+    if (config.routingMode === 'local' || parseLocalModelId(config.model ?? '')?.endpointId === SHADOW_LOCAL.id) {
+      if (isSmallModel(config.model) || parseLocalModelId(config.model ?? '')?.endpointId === SHADOW_LOCAL.id) {
+        config.lite = true;
+      }
+      if (config.routingMode === 'local' && (config.tts === 'voicestudio' || !speech.on)) {
+        config.tts = 'local';
+        await useTts('local');
+      }
+      saveConfig();
+    }
     ensureModel(); await refreshHardware(); menu();
-    panelNote(config.routingMode === 'local' ? 'Private Local mode active: 100% on-device.' : config.routingMode === 'combine' ? 'Combine mode active: Local-first + Cloud assist.' : 'Cloud mode active.');
+    panelNote(config.routingMode === 'local' ? 'Private Local mode active: 100% on-device (Lite speed + Built-in Local Voice).' : config.routingMode === 'combine' ? 'Combine mode active: Local-first + Cloud assist.' : 'Cloud mode active.');
   } else if (/^replylang:(auto|en|hi|hinglish)$/.test(id)) {
     config.replyLang = id.slice(10); saveConfig(); agentStale = true; menu();
     panelNote(`Reply language set to ${config.replyLang}.`);
@@ -2896,6 +2918,7 @@ async function onMenu(id, via) {
     if (models[0]) {
       config.provider = 'local';
       config.model = models[0].id;
+      config.lite = true; // fast local prompt so 7B/3B responds in seconds instead of hanging on ...
       if (config.routingMode === 'cloud') config.routingMode = 'combine';
     }
     saveConfig(); agent = null; agentStale = true;
@@ -2915,6 +2938,7 @@ async function onMenu(id, via) {
     if (models[0]) {
       config.provider = 'local';
       config.model = models[0].id;
+      config.lite = true; // fast local prompt so 7B/3B responds in seconds instead of hanging on ...
       if (config.routingMode === 'cloud') config.routingMode = 'combine';
     }
     saveConfig(); agent = null; agentStale = true;

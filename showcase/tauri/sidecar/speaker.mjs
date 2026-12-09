@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_VOICE, FISH_MODELS, FREE_MODEL, FishVoice, RATE, fishAccount } from './fish.mjs';
 import { StudioVoice, studioStatus } from './voicestudio.mjs';
+import { SystemVoice } from './localvoice.mjs';
 import { cueFeel } from './speech.mjs';
 import { GEMINI_DEFAULT_VOICE, GEMINI_MODEL, GEMINI_MODELS, GEMINI_PITCH, GEMINI_RATE, GeminiVoice, geminiAccount } from './gemini.mjs';
 
@@ -159,6 +160,47 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     emit({ kind: 'speech', stop: true });
   }
 
+  // Built-in OS offline voice ('local'): zero external apps, zero internet, zero keys.
+  let sysOn = false, sysVoice = null;
+  function startSys() {
+    stopAll();
+    const id = `s${++seq}`, said = [], t0 = Date.now();
+    let heard = false, done = false, v = null;
+    const finish = (whole = false) => {
+      if (done) return;
+      done = true;
+      const chars = whole && heard ? said.join(' ').replace(/\[[^\]]*\]\s*/g, '').length : 0;
+      emit({ kind: 'speech', id, end: true, ...(chars ? { chars } : {}) });
+      if (current === me) current = null;
+    };
+    const me = {
+      id,
+      say(s) { if (done) return; said.push(s); v.say(s); },
+      beat() { return false; },
+      end() { if (!done) v.end(); },
+      abort() { if (done) return; done = true; v?.abort(); if (current === me) current = null; },
+    };
+    v = new SystemVoice({
+      voice: sysVoice,
+      onAudio: (pcm, rate) => {
+        if (done) return;
+        if (!heard) { heard = true; log('speech_first_audio', { id, provider: 'local', ms: Date.now() - t0 }); }
+        emit({ kind: 'speech', id, rate, pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString('base64') });
+      },
+      onEnd: () => finish(true),
+      onError: (err) => {
+        if (done) return;
+        log('speech_error', { id, provider: 'local', heard: !!err.heard, message: err.message });
+        if (!err.heard) onProblem({ provider: 'local', message: err.message });
+        finish();
+      },
+    });
+    log('speech_start', { id, provider: 'local', voice: sysVoice });
+    v.open();
+    current = me;
+    return me;
+  }
+
   // VoiceStudio: on while picked (it needs no key); local is its last check ({ ok, reason, message, engine, voices, … }).
   let localOn = false, localVoice = null, local = null, studioMode = 'short';
   let lastReq = -Infinity, lastReply = -Infinity; // VoiceStudio: when its last request went out, and its last real reply
@@ -252,6 +294,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   // the connection (0.4-1.4 s). The socket has placeholder callbacks until start() takes it; one nothing takes is
   // closed after prewarmMs.
   function prewarm() {
+    if (sysOn) return;
     // VoiceStudio: its engine is woken with a throwaway word when the last request is old enough (and no reply runs).
     if (localOn) { if (!current && now() - lastReq > studioQuietMs) ping(); return; }
     if (!key || P.id !== 'fish') return;
@@ -284,6 +327,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
 
   /** A new reply's voice, its socket opening now. say(sentence) as they come, then end(). */
   function start() {
+    if (sysOn) return startSys();
     if (localOn) return startLocal();
     if (!key) return null;
     stopAll();
@@ -367,7 +411,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
   }
 
   return {
-    setKey(k) { if (localOn) return; if ((k || null) !== key) { beats = new Map(); dropPrewarm(); if (!k) stopAll(); } key = k || null; if (key) check(); },
+    setKey(k) { if (localOn || sysOn) return; if ((k || null) !== key) { beats = new Map(); dropPrewarm(); if (!k) stopAll(); } key = k || null; if (key) check(); },
     // The user's pick. Beats are remade in it; with no credit it stays on the free tier until there is some.
     setModel(m) {
       if (!P.models.includes(m) || m === P.freeModel || m === pref) return;
@@ -380,7 +424,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     // the key is real, not that the service will speak with it (Gemini refuses some regions; free allowances run out).
     // { ok: true } or { ok: false, status, message }.
     probe(text = 'Hi.') {
-      if (localOn || !key) return Promise.resolve(localOn ? { ok: true } : { ok: false, status: null, message: 'no key' });
+      if (localOn || sysOn || !key) return Promise.resolve((localOn || sysOn) ? { ok: true } : { ok: false, status: null, message: 'no key' });
       return new Promise((done) => {
         const v = new P.Voice({ key, voice, model, onAudio: () => { v.abort(); done({ ok: true }); }, onEnd: () => done({ ok: true }), onError: (e) => done({ ok: false, status: e.status ?? null, message: e.message }) }).open();
         v.say(text); v.end();
@@ -391,20 +435,29 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     setProvider(id) {
       const p = all[id];
       dropPrewarm(); // a socket opened for the old service is never used for the new one
+      if (id === 'local') {
+        if (sysOn) return;
+        stopWarm();
+        if (key || localOn) stopAll();
+        localOn = false; sysOn = true; key = null; checking = null; warming = null; beats = new Map();
+        return;
+      }
       if (id === 'voicestudio') {
         if (localOn) return;
-        if (key) stopAll();
-        localOn = true; key = null; checking = null; warming = null; beats = new Map();
+        if (key || sysOn) stopAll();
+        sysOn = false; localOn = true; key = null; checking = null; warming = null; beats = new Map();
         checkLocal();
         return;
       }
-      if (!p || (p === P && !localOn)) return;
+      if (!p || (p === P && !localOn && !sysOn)) return;
       stopWarm();
-      if (key || localOn) stopAll(); // nothing can be playing without a key or VoiceStudio (and nothing is sent when the app is just starting)
-      localOn = false; P = p; key = null; checking = null; warming = null; beats = new Map();
+      if (key || localOn || sysOn) stopAll(); // nothing can be playing without a key, VoiceStudio or Built-in Local
+      localOn = false; sysOn = false; P = p; key = null; checking = null; warming = null; beats = new Map();
       voice = p.defaultVoice; pref = p.pick ?? p.models[0]; model = pref;
     },
-    get provider() { return localOn ? 'voicestudio' : P.id; },
+    get provider() { return sysOn ? 'local' : localOn ? 'voicestudio' : P.id; },
+    setSysVoice(v) { sysVoice = typeof v === 'string' && v ? v : null; },
+    get sysVoice() { return sysVoice; },
     // How the reply is cut for the SpeechText: VoiceStudio's first chunk is short and its spoken part is capped; others as before.
     localOpts() { return localOn ? { early: true, cap: STUDIO_CAPS[studioMode] ?? 0 } : { early: false, cap: 0 }; },
     // How much VoiceStudio speaks of a reply: 'short', 'medium' or 'full' (anything else is ignored).
@@ -418,7 +471,7 @@ export function createSpeaker({ emit, onProblem = () => {}, log = () => {}, Fish
     checkLocal,
     get ready() { return beats.size + beatPhrases.filter((p) => !beats.has(p) && shipped()?.has(p)).length; },
     get model() { return model; },
-    get on() { return localOn || !!key; },
+    get on() { return localOn || sysOn || !!key; },
     check,
     start,
     prewarm,

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { classifyHardware, pickLlamaReleaseAsset, recommendLocalModels } from '../localsetup.mjs';
 import { BUILT_IN, SHADOW_LOCAL, localModels, serverList } from '../local.mjs';
 import { liteSystem, LITE_TOOLS } from '../lite.mjs';
+import { SystemVoice, listSystemVoices } from '../localvoice.mjs';
 import { runAutoFix } from '../autofix.mjs';
 
 test('classifyHardware maps RAM and VRAM into expected tiers', () => {
@@ -86,14 +87,31 @@ test('runAutoFix creates missing dataDir, repairs stale model, and resets voice 
 
   assert.equal(fs.existsSync(missingDir), true);
   assert.equal(config.model, 'gemini/gemini-2.5-flash');
-  assert.equal(config.replies, 'text');
+  assert.equal(config.tts, 'local');
   assert.equal(saved, true);
   assert.equal(report.status, 'repaired');
   assert.ok(report.fixed.some((m) => m.includes('Data directory')));
   assert.ok(report.fixed.some((m) => m.includes('stale model')));
-  assert.ok(report.fixed.some((m) => m.includes('Text only')));
+  assert.ok(report.fixed.some((m) => m.includes('Built-in Local Voice')));
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('listSystemVoices and SystemVoice work offline', async () => {
+  const voices = await listSystemVoices();
+  assert.ok(Array.isArray(voices) && voices.length >= 1);
+  const audioChunks = [];
+  await new Promise((resolve, reject) => {
+    const v = new SystemVoice({
+      voice: voices[0]?.id || null,
+      onAudio: (pcm, rate) => { audioChunks.push({ len: pcm.byteLength, rate }); },
+      onEnd: resolve,
+      onError: reject,
+    }).open();
+    v.say('Hi');
+    v.end();
+  });
+  assert.ok(audioChunks.length >= 1 && audioChunks[0].len > 0 && audioChunks[0].rate === 24000);
 });
 
 test('runAutoFix reports needs_user when no AI provider or local model is connected', async () => {
