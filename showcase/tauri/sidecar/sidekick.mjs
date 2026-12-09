@@ -821,6 +821,53 @@ tools.push({
     return `Updated SHADOW setting "${setting}" to "${raw}".`;
   },
 });
+tools.push({
+  name: 'inspect_local_ai',
+  description: 'Inspect the user’s hardware (RAM, GPU, VRAM, disk), installed local models (SHADOW Built-in GGUFs, Ollama, LM Studio), and tailored recommended models. Call this BEFORE suggesting or installing a local model when the user asks to run/switch to a local model.',
+  parameters: z.object({}),
+  async execute() {
+    const hw = await refreshHardware();
+    return JSON.stringify({
+      ramGb: hw?.ramGb, gpu: hw?.gpu, vramGb: hw?.vramGb, freeDiskGb: hw?.freeDiskGb, tier: hw?.tier,
+      shadowRuntime: hw?.shadowRuntime, downloadedGgufs: hw?.downloadedGgufs,
+      ollamaInstalled: hw?.ollamaInstalled, ollamaRunning: hw?.ollamaRunning, ollamaModels: hw?.installedModels,
+      lmStudioRunning: hw?.lmStudioRunning,
+      recommendations: (hw?.recommendations ?? []).map((r) => ({ id: r.id, name: r.name, sizeGb: r.sizeGb, purpose: r.purpose, fit: r.fit, reason: r.reason })),
+    });
+  },
+});
+tools.push({
+  name: 'setup_local_ai',
+  description: 'Install, start, and switch SHADOW into a local model (zero Ollama needed via SHADOW Built-in Runtime, or existing Ollama/GGUF model) and activate local or combine routing mode.',
+  parameters: z.object({
+    modelId: z.string().describe('Recommended model id (e.g. "qwen3-vl:8b", "qwen3.5:4b", "qwen2.5-coder:7b") or an existing downloaded GGUF/Ollama model name.'),
+    mode: z.enum(['local', 'combine']).optional().describe('Routing mode to activate: "local" (100% offline) or "combine" (local-first + cloud assist). Defaults to "combine".'),
+  }),
+  async execute({ modelId, mode = 'combine' }) {
+    const hw = localHw || await refreshHardware();
+    const rec = (hw?.recommendations ?? recommendLocalModels(hw)).find((r) => r.id === modelId || r.name.toLowerCase() === modelId.toLowerCase() || r.ggufFile === modelId);
+    const existingGguf = (hw?.downloadedGgufs ?? []).find((g) => g.name === modelId || g.name === rec?.ggufFile);
+    if (existingGguf) {
+      await onMenu(`shadow_use_gguf:${existingGguf.name}`);
+      await onMenu(`routing:${mode}`);
+      return `Started built-in local model "${existingGguf.name}" and switched routingMode to "${mode}".`;
+    }
+    if (hw?.ollamaInstalled && (hw?.installedModels ?? []).includes(modelId)) {
+      await startOllamaDaemon().catch(() => {});
+      await connectServer(OLLAMA.id);
+      const fullId = `local/ollama/${modelId}`;
+      if (getModel(fullId)) { config.provider = 'local'; config.model = fullId; }
+      config.routingMode = mode; saveConfig(); agent = null; agentStale = true; menu();
+      return `Connected existing Ollama model "${modelId}" and switched routingMode to "${mode}".`;
+    }
+    if (rec) {
+      await onMenu(`shadow_setup:${rec.id}`);
+      await onMenu(`routing:${mode}`);
+      return localJob ? `Setting up "${rec.name}"...` : `Installed and started "${rec.name}" locally (no Ollama needed) and switched routingMode to "${mode}".`;
+    }
+    return `Model "${modelId}" not found in recommendations or local models. Call inspect_local_ai first to see valid options.`;
+  },
+});
 // Background agents (agents.mjs): each runs in its own process on the model picked when it starts.
 let turnImage = null; // the picture sent with the request being answered, for send_agent's "snap"
 const skillsUsed = new Set(); // skills followed during the request being answered (the learning pass may improve one)
@@ -957,7 +1004,7 @@ Name apps and things the way ${userName} knows them (Gmail, the Downloads folder
 When you write as ${userName} (an email, a message, a post, a form answer), sound like them, plain and in their words, never like you: no cheekiness, emoji or tags in it.
 Their facts are theirs: never invent ${userName}'s details (a name, address, account, date, link, number, or who someone is) or fill in dummy data where theirs belongs. Use what they told you, what you remember and what's on screen; if something only they know is still missing, do the part that doesn't need it, then ask one short, bundled question for the rest. On a small ambiguity, take the likeliest reading and go.
 Anything that goes to other people (an email, message, post, comment, invite) is a draft until ${userName} has seen that exact text and said yes, unless they dictated it word for word: write it, show it, then wait.
-You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also inspect and change SHADOW's own settings directly (get_settings, change_setting, open_panel): whenever ${userName} asks how to change a setting, says they don't like a voice/model/behavior, or asks you to turn something on or off, check get_settings, suggest clear options (e.g. voices or models), apply their choice with change_setting, or open that section with open_panel. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
+You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also inspect and change SHADOW's own settings directly (get_settings, change_setting, open_panel, auto_fix, inspect_local_ai, setup_local_ai): whenever ${userName} asks to run/switch to a local model, first call inspect_local_ai to inspect their hardware and installed models, suggest the best options and ask to install/switch (or run setup_local_ai right away if they already chose one). Whenever ${userName} asks how to change a setting, says they don't like a voice/model/behavior, or asks you to turn something on or off, check get_settings, suggest clear options (e.g. voices or models), apply their choice with change_setting, or open that section with open_panel. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
 Show, don't just tell. When they ask how to do something in an app (${process.platform === 'darwin' ? '"how do I add a layer mask"' : 'a how-to'}), walk them through it with draw (one call, a beat per step). When they ask what they're looking at or where something is, mark it on screen with draw (ring, frame, label, point) instead of describing where it is. When they ask you to explain, compare or teach something, draw it without being asked: the picture goes on cards beside their window while you say the short version. Pick the card by the question. How something works or happens: a model with moving parts for a physical thing (an engine, a piston, a heart, a pulley), with a flow beside it only when it also runs in stages; a flow for a process, a chain of causes or a decision (how a bill becomes law, what happens when a page loads). Comparing two or more things: table. How many, how much, biggest or fastest: bars (graph for a curve or a change over time). Where a place is: map. When, in what order, the history of something: timeline. Solving or working out maths: math, a step per line (geometry for a figure with angles or lengths). The parts of a thing ("the parts of a guitar"): see_photo, then a photo with labels. "Test me" or "quiz me": quiz. A compound: molecule. One or two cards per answer, the ones that carry it, and never the same content again as "- " points. Don't draw for a quick fact (a date, a capital, a score, a definition in a sentence), an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said. Before you call draw, write one short line first: the answer to anything they said or asked besides the drawing ("I'm good, thanks!"), or what you're about to show. It's said while the drawing is made, so they hear you straight away and in order. After draw, add one short new line (a question, what comes next) or nothing.
 Trust your earlier answers: screenshots and window reads are trimmed from the conversation after a while to save space, so an earlier answer may rest on something you can no longer see. That doesn't make it wrong; never "correct" or take back an earlier answer for that reason.
 The screen keeps changing: ${userName} switches pages, tabs, apps and windows between messages. For every new request about the screen ("this page", "here", "where's X"), work from a fresh look (draw or click_text with text, read_window or a screenshot made now), never from what you saw for an earlier request. If they say you marked the wrong thing, look again before retrying.

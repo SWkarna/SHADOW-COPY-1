@@ -15,6 +15,8 @@ export async function runAutoFix({
   tts,
   speech,
   needsVoiceModel,
+  probeOllama = probeOllamaStatus,
+  startOllama = startOllamaDaemon,
 }) {
   const fixed = [];
   const remaining = [];
@@ -41,9 +43,9 @@ export async function runAutoFix({
         else remaining.push(`SHADOW Built-in runtime: ${started.error}`);
       }
     }
-    const ol = await probeOllamaStatus();
+    const ol = await probeOllama();
     if (ol.installed && !ol.running) {
-      const started = await startOllamaDaemon();
+      const started = await startOllama();
       if (started.ok) fixed.push('Started Ollama local runtime.');
       else remaining.push(`Ollama: ${started.error}`);
     }

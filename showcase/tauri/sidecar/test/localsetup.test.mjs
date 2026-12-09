@@ -29,17 +29,18 @@ test('recommendLocalModels returns tailored non-empty recommendations per tier',
   assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen3-vl:8b');
 });
 
-test('pickLlamaReleaseAsset selects CUDA, Vulkan, macOS, and Linux assets', () => {
+test('pickLlamaReleaseAsset selects self-contained Vulkan/CPU, macOS, and Linux assets', () => {
   const assets = [
-    { name: 'llama-b1234-bin-win-cuda-cu12.4-x64.zip', browser_download_url: 'https://example.com/cuda.zip' },
-    { name: 'llama-b1234-bin-win-vulkan-x64.zip', browser_download_url: 'https://example.com/vulkan.zip' },
-    { name: 'llama-b1234-bin-macos-arm64.zip', browser_download_url: 'https://example.com/mac.zip' },
-    { name: 'llama-b1234-bin-ubuntu-x64.zip', browser_download_url: 'https://example.com/linux.zip' },
+    { name: 'cudart-llama-bin-win-cuda-12.4-x64.zip', browser_download_url: 'https://example.com/cudart.zip' },
+    { name: 'llama-b13101-bin-win-vulkan-x64.zip', browser_download_url: 'https://example.com/vulkan.zip' },
+    { name: 'llama-b13101-bin-win-cpu-x64.zip', browser_download_url: 'https://example.com/cpu.zip' },
+    { name: 'llama-b13101-bin-macos-arm64.tar.gz', browser_download_url: 'https://example.com/mac.tar.gz' },
+    { name: 'llama-b13101-bin-ubuntu-x64.tar.gz', browser_download_url: 'https://example.com/linux.tar.gz' },
   ];
-  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'NVIDIA GeForce RTX 4060' }).name, 'llama-b1234-bin-win-cuda-cu12.4-x64.zip');
-  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'Intel Iris Xe' }).name, 'llama-b1234-bin-win-vulkan-x64.zip');
-  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'darwin', arch: 'arm64' }).name, 'llama-b1234-bin-macos-arm64.zip');
-  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'linux', arch: 'x64' }).name, 'llama-b1234-bin-ubuntu-x64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'NVIDIA GeForce RTX 4060' }).name, 'llama-b13101-bin-win-vulkan-x64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'Intel Iris Xe' }).name, 'llama-b13101-bin-win-vulkan-x64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'darwin', arch: 'arm64' }).name, 'llama-b13101-bin-macos-arm64.tar.gz');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'linux', arch: 'x64' }).name, 'llama-b13101-bin-ubuntu-x64.tar.gz');
 });
 
 test('SHADOW_LOCAL localModels accepts shadow-local text+tools models', () => {
@@ -80,6 +81,7 @@ test('runAutoFix creates missing dataDir, repairs stale model, and resets voice 
     tts: null,
     speech: { on: false },
     needsVoiceModel: false,
+    probeOllama: async () => ({ installed: false, running: false, models: [] }),
   });
 
   assert.equal(fs.existsSync(missingDir), true);
@@ -108,6 +110,7 @@ test('runAutoFix reports needs_user when no AI provider or local model is connec
     tts: null,
     speech: { on: false },
     needsVoiceModel: false,
+    probeOllama: async () => ({ installed: false, running: false, models: [] }),
   });
 
   assert.equal(report.status, 'needs_user');

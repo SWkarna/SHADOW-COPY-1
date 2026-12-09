@@ -224,23 +224,23 @@ export async function probeShadowRuntime(dataDir, baseUrl = SHADOW_LOCAL.baseUrl
   return { installed: !!binaryPath, binaryPath, running, models };
 }
 
-/** Pick the best prebuilt llama.cpp release archive for this OS/GPU. */
+/** Pick the best self-contained prebuilt llama.cpp release archive for this OS/GPU. */
 export function pickLlamaReleaseAsset(assets = [], { platform = process.platform, arch = process.arch, gpu = '' } = {}) {
   const names = assets.filter((a) => a && typeof a.name === 'string' && typeof a.browser_download_url === 'string');
   const find = (re) => names.find((a) => re.test(a.name));
   if (platform === 'win32') {
-    if (/nvidia|geforce|rtx|gtx/i.test(gpu)) {
-      const cuda = find(/bin-win-cuda-.*-x64\.zip$/i);
-      if (cuda) return cuda;
+    if (arch === 'arm64') {
+      return find(/^llama-.*-bin-win-cpu-arm64\.zip$/i) || find(/^llama-.*-bin-win-vulkan-arm64\.zip$/i) || null;
     }
-    return find(/bin-win-vulkan-x64\.zip$/i) || find(/bin-win-cpu-x64\.zip$/i) || find(/win.*x64.*\.zip$/i) || null;
+    // Vulkan works on NVIDIA, AMD, and Intel GPUs without requiring CUDA Toolkit DLLs; CPU zip is universal fallback.
+    return find(/^llama-.*-bin-win-vulkan-x64\.zip$/i) || find(/^llama-.*-bin-win-cpu-x64\.zip$/i) || null;
   }
   if (platform === 'darwin') {
     return arch === 'arm64'
-      ? (find(/bin-macos-arm64\.(zip|tar\.gz)$/i) || null)
-      : (find(/bin-macos-x64\.(zip|tar\.gz)$/i) || null);
+      ? (find(/^llama-.*-bin-macos-arm64\.(tar\.gz|zip)$/i) || null)
+      : (find(/^llama-.*-bin-macos-x64\.(tar\.gz|zip)$/i) || null);
   }
-  return find(/bin-ubuntu-x64\.(zip|tar\.gz)$/i) || find(/ubuntu.*x64.*\.(zip|tar\.gz)$/i) || null;
+  return find(/^llama-.*-bin-ubuntu-x64\.(tar\.gz|zip)$/i) || find(/^llama-.*-bin-ubuntu-vulkan-x64\.(tar\.gz|zip)$/i) || null;
 }
 
 async function downloadFileWithProgress(url, destFile, onProgress = () => {}, label = 'Downloading…') {
@@ -282,13 +282,17 @@ export async function installShadowRuntime(dataDir, onProgress = () => {}) {
   if (existing) return { ok: true, binaryPath: existing, already: true };
   try {
     onProgress({ status: 'Fetching SHADOW built-in AI runtime info…', pct: null });
-    const relRes = await fetch('https://api.github.com/repos/ggml-org/llama.cpp/releases/latest', {
+    const relRes = await fetch('https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8', {
       headers: { 'User-Agent': 'SHADOW-Desktop', Accept: 'application/vnd.github+json' },
     });
     if (!relRes.ok) return { ok: false, error: `GitHub release lookup failed (HTTP ${relRes.status}).` };
-    const rel = await relRes.json();
+    const releases = await relRes.json();
     const { gpu } = await detectGpu();
-    const asset = pickLlamaReleaseAsset(rel.assets ?? [], { gpu });
+    let asset = null;
+    for (const rel of (Array.isArray(releases) ? releases : [])) {
+      asset = pickLlamaReleaseAsset(rel.assets ?? [], { gpu });
+      if (asset) break;
+    }
     if (!asset) return { ok: false, error: 'No compatible built-in runtime binary found for this OS.' };
 
     const runtimeDir = shadowRuntimeDir(dataDir);
