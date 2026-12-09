@@ -155,12 +155,12 @@ html, body { height: 100%; background: transparent; }
 .dock-btn:hover::after { transform: translateX(120%); }
 .dock-btn:hover { color: var(--ink); border-color: var(--accent); background: rgba(24, 228, 232, 0.1); }
 .dock-btn[aria-current="page"] {
-  color: var(--accent-ink);
-  background: linear-gradient(135deg, #18e4e8 0%, #00d992 100%);
-  border-color: var(--accent-hi);
-  box-shadow: 0 0 16px rgba(24, 228, 232, 0.45);
+  color: #ffffff;
+  background: #08232e;
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent), 0 0 14px rgba(24, 228, 232, 0.35);
 }
-.dock-btn[aria-current="page"] .nav-ico { color: var(--accent-ink); opacity: 1; }
+.dock-btn[aria-current="page"] .nav-ico { color: var(--accent); opacity: 1; }
 .dock-btn .dot { display: none; width: 6px; height: 6px; background: #00f5a0; box-shadow: 0 0 6px #00f5a0; }
 .dock-btn.flag .dot { display: inline-block; }
 .nav-ico { width: 14px; height: 14px; flex: none; opacity: 0.9; }
@@ -181,8 +181,8 @@ html, body { height: 100%; background: transparent; }
 }
 .navi::before { clip-path: var(--cut-sm); }
 .navi[hidden] { display: none; }
-.navi:hover { color: var(--ink); --bc: var(--accent); --fill: rgba(24, 228, 232, 0.1); }
-.navi[aria-current="page"] { color: var(--accent-hi); --bc: var(--accent); --fill: rgba(24, 228, 232, 0.18); }
+.navi:hover { color: var(--ink); --bc: var(--accent); --fill: #081e28; }
+.navi[aria-current="page"] { color: #ffffff; --bc: var(--accent); --fill: #0a2835; }
 .navi .dot { display: none; width: 6px; height: 6px; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .navi.flag .dot { display: inline-block; }
 .navi.ping { animation: navi-ping 240ms steps(3, end); }

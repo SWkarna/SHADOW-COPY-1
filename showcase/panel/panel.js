@@ -408,6 +408,7 @@
       items.length ? el('ul', { className: 'list', 'aria-label': label }, items.map(row)) : el('p', { className: 'empty', textContent: empty }));
     return { box, nav: null };
   }
+  const foot = (left, nav, id) => (left || nav ? el('div', { className: 'pfoot', id }, el('div', { className: 'pfoot-l' }, left), nav) : null);
   function fit() { return false; }
 
   // ---------------------------------------------------------------- Memory
