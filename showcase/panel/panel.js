@@ -828,7 +828,7 @@
         studio && !vs.checking && !vs.ok ? el('div', { className: 'autofix-box' },
           el('p', { className: 'why wrap bad', textContent: 'Problem: VoiceStudio is a separate external app and is not running on this PC.' }),
           el('p', { className: 'why wrap', textContent: 'Solution: Switch to Built-in Local Voice for instant 100% offline voice without installing any external app.' }),
-          btn('Use Built-in Local Voice', () => { act('tts:local'); act('replies:voice'); }, { k: 'fix-use-local-voice', kind: 'primary' })) : null,
+          btn('Use Built-in Local Voice', () => act('local_voice_on'), { k: 'fix-use-local-voice', kind: 'primary' })) : null,
         studio ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
           el('p', { className: 'sub', textContent: 'How much it speaks' }),
           picks('How much it speaks', [['short', 'Short'], ['medium', 'Medium'], ['full', 'Everything']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak'),
@@ -1072,7 +1072,7 @@
             link('Scan', () => act('local_scan'), { k: 'local_scan' }),
             !sr.installed ? btn('Install Runtime', () => act('shadow_install_runtime'), { k: 'shadow_install_runtime', kind: 'primary' }) : null,
             sr.installed && !sr.running && ggufs[0] ? btn('Start Local AI', () => act(`shadow_use_gguf:${ggufs[0].name}`), { k: 'shadow_start', kind: 'primary' }) : null,
-            link('Auto-Fix SHADOW', () => act('autofix'), { k: 'local_autofix' }))),
+            btn('Auto-Fix SHADOW', () => act('autofix'), { k: 'local_autofix' }))),
         el('div', { className: 'setting' },
           el('span', {}, 'Ollama (Optional)', el('small', { textContent: olStatus })),
           el('span', { className: 'row-btns' },
@@ -1113,7 +1113,7 @@
           btn('Pull Ollama', customPull, { k: 'local_custom_pull' })) : null),
       group('Private local voice & language', '100% offline local voice (no VoiceStudio or Gemini needed) + Auto English/Hindi/Hinglish.', null,
         picks('Local voice output', [['text', 'Text only'], ['voice', 'Built-in Local Voice (Offline)']], state.replies === 'voice' && state.tts === 'local' ? 'voice' : 'text', (x) => {
-          if (x === 'voice') { act('tts:local'); act('replies:voice'); }
+          if (x === 'voice') act('local_voice_on');
           else act('replies:text');
         }, 'local-voice-mode', {
           text: 'Show answers on screen in text only.',

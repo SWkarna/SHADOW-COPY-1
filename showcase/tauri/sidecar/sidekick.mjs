@@ -237,8 +237,9 @@ if (brainMigrated) saveConfig();
 const TTS = {
   fish: { id: 'fish', name: 'Fish Audio', secret: 'fish-audio', site: 'fish.audio' },
   gemini: { id: 'gemini', name: 'Gemini', secret: 'gemini-tts', site: 'aistudio.google.com' },
-  // On this computer: no key, 100% offline.
-  local: { id: 'local', name: 'Built-in Local', local: true },
+  // Built-in OS offline voice: no key, no VoiceStudio app required.
+  local: { id: 'local', name: 'Built-in Local', sysLocal: true },
+  // External VoiceStudio app on this computer: no key, never falls back to a paid service when it isn't running.
   voicestudio: { id: 'voicestudio', name: 'VoiceStudio', local: true },
 };
 const tts = () => TTS[config.tts] ?? TTS.fish;
@@ -300,7 +301,7 @@ function aimSpeaker(id) {
 // The same, with its key: the one given, else the saved one.
 async function useTts(id, key) {
   aimSpeaker(id);
-  if (TTS[id]?.local) return;
+  if (TTS[id]?.local || TTS[id]?.sysLocal) return;
   if (key === undefined) [key, ttsKeys[id]] = await voiceKey(id).catch(() => [null, false]);
   if (speech.provider === id) speech.setKey(key);
 }
@@ -309,7 +310,7 @@ aimSpeaker(tts().id);
 // one failed read left spoken replies off until the app restarted.
 const voiceKeysLoaded = retryLoad(async () => {
   for (const t of Object.values(TTS)) {
-    if (t.local) continue;
+    if (t.local || t.sysLocal) continue;
     const [k, kind] = await voiceKey(t.id); // throws while the keychain can't be read, and is tried again later
     ttsKeys[t.id] = kind;
     if (k && t === tts() && !speech.on) speech.setKey(k);
@@ -1999,7 +2000,7 @@ function setLook(l) {
 async function setReplies(mode) {
   await voiceKeysLoaded;
   if (mode === 'voice' && !speech.on) return voiceKeyLogin({ thenVoice: true });
-  if (mode === 'voice' && tts().local && !(await studioReady())) return;
+  if (mode === 'voice' && tts().id === 'voicestudio' && !(await studioReady())) return;
   if (config.replies === mode) return;
   config.replies = mode; saveConfig();
   agentStale = true; // the spoken and written styles are different prompts
@@ -2025,9 +2026,11 @@ async function setTts(id) {
   agentStale = true; // with no key for it yet, replies are written for bubbles until there is one
   await useTts(id);
   menu(); if (onboarding) obState();
-  if (TTS[id].local) {
+  if (id === 'voicestudio') {
     if (!(await studioReady())) return;
     if (!VOICE_ON()) return say('VoiceStudio is ready. Turn on Voice and text to hear it.', 'happy');
+  } else if (id === 'local') {
+    if (!VOICE_ON()) return say('Built-in Local Voice is ready (100% offline).', 'happy');
   }
   if (VOICE_ON()) speakLine('This is how I sound.');
 }
@@ -2779,6 +2782,12 @@ async function onMenu(id, via) {
   else if (id === 'geminikey') voiceKeyLogin({ provider: 'gemini' });
   else if (id === 'geminikey_remove') removeVoiceKey('gemini');
   else if (id.startsWith('tts:')) setTts(id.slice(4));
+  else if (id === 'local_voice_on') {
+    await voiceKeysLoaded;
+    config.tts = 'local'; config.replies = 'voice'; saveConfig();
+    agentStale = true; await useTts('local'); menu(); if (onboarding) obState();
+    speakLine('Built-in local voice is on. This is how I sound.');
+  }
   else if (id.startsWith('localvoice:')) { config.localVoice = id.slice(11); saveConfig(); speech.setSysVoice?.(config.localVoice || null); menu(); }
   else if (id.startsWith('geminivoice:')) setGeminiVoice(id.slice(12));
   else if (id.startsWith('studiovoice:')) setStudioVoice(id.slice(12));
@@ -2865,8 +2874,17 @@ async function onMenu(id, via) {
       if (targetGguf) {
         const sr = await startShadowRuntime(DATA_DIR, targetGguf).catch(() => ({ ok: false }));
         if (sr.ok) { config.activeGguf = targetGguf; await connectServer(SHADOW_LOCAL.id); }
+      } else if (config.routingMode === 'local') {
+        const olSt = await startOllamaDaemon().catch(() => ({ ok: false }));
+        if (!olSt.ok) {
+          // Zero-setup auto-install: if user has neither a GGUF nor Ollama, install & start top recommended model in 1 step.
+          const hw = localHw || await refreshHardware();
+          const top = (hw?.recommendations ?? recommendLocalModels(hw))[0];
+          if (top) await onMenu(`shadow_setup:${top.id}`);
+        }
+      } else {
+        await startOllamaDaemon().catch(() => {});
       }
-      await startOllamaDaemon().catch(() => {});
     }
     await syncLocal(); await refreshAuth();
     if (config.routingMode === 'local' && parseLocalModelId(config.model ?? '') == null) {
