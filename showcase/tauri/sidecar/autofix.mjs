@@ -1,7 +1,7 @@
 // Self-healing / Auto-Fix diagnostics & repair engine for SHADOW.
 // Users can trigger this from a 1-click button OR by asking SHADOW "fix yourself" / "auto fix".
 import fs from 'node:fs';
-import { probeOllamaStatus, startOllamaDaemon } from './localsetup.mjs';
+import { probeOllamaStatus, startOllamaDaemon, probeShadowRuntime, listDownloadedGgufs, startShadowRuntime } from './localsetup.mjs';
 
 export async function runAutoFix({
   dataDir,
@@ -29,8 +29,18 @@ export async function runAutoFix({
     remaining.push(`Data directory error: ${e.message}`);
   }
 
-  // 2. Local runtime (Ollama): if installed or local mode active, ensure daemon is up & synced
+  // 2. Local runtimes (SHADOW Built-in llama-server + Ollama): ensure daemon is up & synced
   try {
+    if (dataDir) {
+      const sr = await probeShadowRuntime(dataDir);
+      const ggufs = listDownloadedGgufs(dataDir);
+      const targetGguf = (config.activeGguf && ggufs.find((g) => g.path === config.activeGguf || g.name === config.activeGguf)?.path) || ggufs[0]?.path;
+      if (sr.installed && !sr.running && targetGguf) {
+        const started = await startShadowRuntime(dataDir, targetGguf);
+        if (started.ok) fixed.push(`Started SHADOW Built-in AI runtime (${started.model}).`);
+        else remaining.push(`SHADOW Built-in runtime: ${started.error}`);
+      }
+    }
     const ol = await probeOllamaStatus();
     if (ol.installed && !ol.running) {
       const started = await startOllamaDaemon();

@@ -8,6 +8,7 @@ import {
 
 export const OLLAMA = DEFAULT_LOCAL_ENDPOINTS.find((e) => e.id === 'ollama');
 export const OLLAMA_KEY = localAuthStorageKey(OLLAMA.id);
+export const SHADOW_LOCAL = { id: 'shadow-local', label: 'SHADOW Built-in', baseUrl: 'http://127.0.0.1:11435/v1', kind: 'llamacpp' };
 export const LMSTUDIO = { id: 'lmstudio', label: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', kind: 'lmstudio' };
 export const BUILT_IN = [OLLAMA, LMSTUDIO];
 export const MAX_SERVERS = 8;
@@ -19,7 +20,7 @@ export const withWindow = (info, contextWindow) => ({ ...info, contextWindow, ma
 
 /** Models Jarvis can run: it reads screenshots and drives tools, so both are needed. `windows`: measured contexts by id. */
 export const localModels = (probes, windows = new Map()) => probes.filter((p) => p.reachable).flatMap((p) => p.models
-  .filter((m) => m.supportsImages && m.supportsTools)
+  .filter((m) => p.endpoint.id === 'shadow-local' ? m.supportsTools !== false : (m.supportsImages && m.supportsTools))
   .map((m) => { const info = toModelInfo(m, p.endpoint); return !m.contextWindowKnown && windows.has(info.id) ? withWindow(info, windows.get(info.id)) : info; }));
 
 const okServer = (s) => s && typeof s === 'object' && typeof s.id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(s.id)

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { classifyHardware, recommendLocalModels } from '../localsetup.mjs';
+import { classifyHardware, pickLlamaReleaseAsset, recommendLocalModels } from '../localsetup.mjs';
+import { BUILT_IN, SHADOW_LOCAL, localModels, serverList } from '../local.mjs';
+import { liteSystem, LITE_TOOLS } from '../lite.mjs';
 import { runAutoFix } from '../autofix.mjs';
 
 test('classifyHardware maps RAM and VRAM into expected tiers', () => {
@@ -20,10 +22,45 @@ test('recommendLocalModels returns tailored non-empty recommendations per tier',
     assert.ok(Array.isArray(recs) && recs.length >= 2, `expected >= 2 recs for ${tier}`);
     for (const r of recs) {
       assert.ok(r.id && r.name && typeof r.sizeGb === 'number' && r.purpose && r.reason);
+      assert.ok(r.ggufFile && r.ggufUrl && r.ggufUrl.startsWith('https://'), `expected ggufUrl for ${r.id}`);
     }
   }
   assert.equal(recommendLocalModels({ ramGb: 8, vramGb: 0 })[0].id, 'qwen3.5:4b');
   assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen3-vl:8b');
+});
+
+test('pickLlamaReleaseAsset selects CUDA, Vulkan, macOS, and Linux assets', () => {
+  const assets = [
+    { name: 'llama-b1234-bin-win-cuda-cu12.4-x64.zip', browser_download_url: 'https://example.com/cuda.zip' },
+    { name: 'llama-b1234-bin-win-vulkan-x64.zip', browser_download_url: 'https://example.com/vulkan.zip' },
+    { name: 'llama-b1234-bin-macos-arm64.zip', browser_download_url: 'https://example.com/mac.zip' },
+    { name: 'llama-b1234-bin-ubuntu-x64.zip', browser_download_url: 'https://example.com/linux.zip' },
+  ];
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'NVIDIA GeForce RTX 4060' }).name, 'llama-b1234-bin-win-cuda-cu12.4-x64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'win32', gpu: 'Intel Iris Xe' }).name, 'llama-b1234-bin-win-vulkan-x64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'darwin', arch: 'arm64' }).name, 'llama-b1234-bin-macos-arm64.zip');
+  assert.equal(pickLlamaReleaseAsset(assets, { platform: 'linux', arch: 'x64' }).name, 'llama-b1234-bin-ubuntu-x64.zip');
+});
+
+test('SHADOW_LOCAL localModels accepts shadow-local text+tools models', () => {
+  assert.equal(SHADOW_LOCAL.id, 'shadow-local');
+  const models = localModels([
+    {
+      reachable: true,
+      endpoint: SHADOW_LOCAL,
+      models: [{ rawId: 'Qwen2.5-7B-Instruct-Q4_K_M', endpointId: 'shadow-local', supportsImages: false, supportsTools: true, contextWindow: 32768, contextWindowKnown: true }],
+    },
+  ]);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].id, 'local/shadow-local/Qwen2.5-7B-Instruct-Q4_K_M');
+});
+
+test('liteSystem includes automatic multi-language detection and LITE_TOOLS includes self-control', () => {
+  assert.ok(LITE_TOOLS.has('change_setting'));
+  assert.ok(LITE_TOOLS.has('auto_fix'));
+  const sys = liteSystem({ name: 'SHADOW', body: 'orb', user: 'User', version: '0.2.12', panel: 'SHADOW', voice: false, replyLang: 'auto' });
+  assert.ok(sys.includes('Hinglish'));
+  assert.ok(sys.includes('Automatically detect their language'));
 });
 
 test('runAutoFix creates missing dataDir, repairs stale model, and resets voice without key', async () => {

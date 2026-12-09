@@ -1025,6 +1025,9 @@
     const job = state.localJob;
     const fix = state.autoFix;
     const mode = state.routingMode ?? 'cloud';
+    const sr = hw?.shadowRuntime ?? { installed: false, running: false, models: [] };
+    const ggufs = hw?.downloadedGgufs ?? [];
+    const ggufNames = new Set(ggufs.map((g) => g.name));
     const ol = {
       installed: !!hw?.ollamaInstalled,
       running: !!hw?.ollamaRunning,
@@ -1041,22 +1044,28 @@
     const hwSummary = hw
       ? `${hw.ramGb ?? '?'} GB RAM · ${hw.gpu ?? 'CPU'}${hw.vramGb ? ` (${hw.vramGb} GB VRAM)` : ''} · ${hw.freeDiskGb ?? '?'} GB free`
       : 'Click Scan Hardware to inspect RAM, GPU, disk, and local runtimes.';
-    const olStatus = !hw ? 'Not scanned yet' : ol.running ? `Running · ${ol.models.length} model${ol.models.length === 1 ? '' : 's'} ready` : ol.installed ? 'Installed · Stopped' : 'Not installed';
+    const srStatus = !hw ? 'Not scanned yet' : sr.running ? `Running · ${(sr.models ?? []).join(', ') || 'Model loaded'}` : sr.installed ? 'Installed · Ready to start' : 'Zero-setup built-in engine (auto-installs on first model click)';
+    const olStatus = !hw ? 'Not scanned yet' : ol.running ? `Running · ${ol.models.length} model${ol.models.length === 1 ? '' : 's'} ready` : ol.installed ? 'Installed · Stopped' : 'Optional (not needed when using SHADOW Built-in)';
     return [
       group('Routing mode', 'Choose between cloud, combine, or 100% private offline local AI.', null,
         picks('Routing mode', [['cloud', 'Cloud'], ['combine', 'Combine (Local + Cloud)'], ['local', 'Private Local']], mode, (x) => act(`routing:${x}`), 'routing', {
           cloud: 'Use your selected cloud provider or configured fallback.',
-          combine: 'Run local Ollama/LM Studio first; escalate to cloud for web search or heavy coding.',
+          combine: 'Run SHADOW Built-in / local AI first; escalate to cloud for web search or heavy coding.',
           local: '100% offline on-device execution. Zero cloud fallback.',
         })),
       group('Hardware & runtime', hwSummary, null,
         el('div', { className: 'setting' },
-          el('span', {}, 'Ollama Runtime', el('small', { className: ol.running ? '' : 'bad', textContent: olStatus })),
+          el('span', {}, 'SHADOW Built-in Runtime', el('small', { className: sr.running ? '' : '', textContent: srStatus })),
           el('span', { className: 'row-btns' },
             link('Scan', () => act('local_scan'), { k: 'local_scan' }),
-            !ol.installed ? btn('1-Click Install Ollama', () => act('local_install_ollama'), { k: 'local_install_ollama', kind: 'primary' }) : null,
-            ol.installed && !ol.running ? btn('Start Ollama', () => act('local_start_ollama'), { k: 'local_start_ollama', kind: 'primary' }) : null,
+            !sr.installed ? btn('Install Runtime', () => act('shadow_install_runtime'), { k: 'shadow_install_runtime', kind: 'primary' }) : null,
+            sr.installed && !sr.running && ggufs[0] ? btn('Start Local AI', () => act(`shadow_use_gguf:${ggufs[0].name}`), { k: 'shadow_start', kind: 'primary' }) : null,
             link('Auto-Fix SHADOW', () => act('autofix'), { k: 'local_autofix' }))),
+        el('div', { className: 'setting' },
+          el('span', {}, 'Ollama (Optional)', el('small', { textContent: olStatus })),
+          el('span', { className: 'row-btns' },
+            !ol.installed ? link('Install Ollama', () => act('local_install_ollama'), { k: 'local_install_ollama' }) : null,
+            ol.installed && !ol.running ? link('Start Ollama', () => act('local_start_ollama'), { k: 'local_start_ollama' }) : null)),
         hw ? el('div', { className: 'setting' },
           el('span', {}, 'LM Studio', el('small', { textContent: hw.lmStudioRunning ? 'Running on port 1234' : 'Not detected on port 1234' })),
           el('span', { className: 'row-btns' },
@@ -1071,18 +1080,25 @@
           el('p', { className: 'sub', textContent: `Auto-Fix Status: ${fix.status.toUpperCase()}` }),
           fix.fixed?.length ? el('p', { className: 'why wrap', textContent: `Fixed: ${fix.fixed.join(' · ')}` }) : null,
           fix.remaining?.length ? el('p', { className: 'why wrap bad', textContent: `Needs attention: ${fix.remaining.join(' · ')}` }) : null) : null),
-      group('Recommended local models', 'Tailored to your hardware. Click once to pull and activate.', null,
+      group('Recommended local models', 'No Ollama needed: click Download & Run once to install, start, and activate locally.', null,
         ...(hw?.recommendations?.length ? hw.recommendations.map((r) => {
-          const has = installedSet.has(r.id) || [...installedSet].some((m) => m.startsWith(r.id.split(':')[0] + ':'));
+          const hasGguf = r.ggufFile && ggufNames.has(r.ggufFile);
+          const hasOllama = installedSet.has(r.id) || [...installedSet].some((m) => m.startsWith(r.id.split(':')[0] + ':'));
           return el('div', { className: 'local-rec' },
             el('div', { className: 'local-rec-info' },
               el('strong', { textContent: `${r.name} (${r.sizeGb} GB)` }),
               el('small', { textContent: `${r.purpose} · ${r.fit} — ${r.reason}` })),
-            btn(has ? 'Use Model' : 'Install & Use', () => act(`local_pull:${r.id}`), { k: `pull-${r.id}`, kind: has ? 'ghost' : 'primary' }));
+            el('span', { className: 'row-btns' },
+              btn(hasGguf ? 'Run Built-in' : 'Download & Run', () => act(hasGguf ? `shadow_use_gguf:${r.ggufFile}` : `shadow_setup:${r.id}`), { k: `shadow-${r.id}`, kind: hasGguf ? 'ghost' : 'primary' }),
+              ol.installed ? link(hasOllama ? 'Use Ollama' : 'Pull Ollama', () => act(`local_pull:${r.id}`), { k: `pull-${r.id}` }) : null));
         }) : [el('p', { className: 'why', textContent: 'Scan hardware to see tailored model picks.' })]),
-        el('div', { className: 'local-custom' },
+        ggufs.length ? el('div', { className: 'setting' },
+          el('span', {}, 'Downloaded GGUF files', el('small', { textContent: ggufs.map((g) => `${g.name} (${g.sizeGb} GB)`).join(', ') })),
+          el('span', { className: 'row-btns' },
+            link('Run latest', () => act(`shadow_use_gguf:${ggufs[0].name}`), { k: 'run-latest-gguf' }))) : null,
+        ol.installed ? el('div', { className: 'local-custom' },
           el('input', { id: 'local-custom-model', className: 'px field', type: 'text', placeholder: 'Custom Ollama tag (e.g. llama3.2:3b)', 'aria-label': 'Custom Ollama model tag' }),
-          btn('Pull Model', customPull, { k: 'local_custom_pull' }))),
+          btn('Pull Ollama', customPull, { k: 'local_custom_pull' })) : null),
       group('Voice & reply language', 'Mandatory English, Hindi, and Hinglish support with voice output.', null,
         picks('Reply language', [['auto', 'Auto'], ['en', 'English'], ['hi', 'Hindi'], ['hinglish', 'Hinglish']], state.replyLang ?? 'auto', (x) => act(`replylang:${x}`), 'local-replylang', {
           auto: 'Match whatever language you speak or write.',
