@@ -702,14 +702,41 @@ tools.push({
   execute: async () => aboutJarvis({ name: lookName(), looks: LOOKS.map(([, label]) => label), mac: MAC, linux: LINUX, snap: SNAP_OK, pointer: POINTER_OK, voice: VOICE_OK, hotkeys: HOTKEYS_OK, wake: VOICE_OK && WAKE_OK }),
 });
 tools.push({
-  name: 'change_setting',
-  description: 'Change a SHADOW app setting immediately when the user asks to modify SHADOW settings (size, sound, voiceMode, replies, tts, lite, hybrid, subagents, backups, autoListen, listenEvery, listenSecs, wakeWord, notch, gameSidebar, learnSkills, model, effort).',
+  name: 'get_settings',
+  description: 'Inspect current SHADOW settings, available models, and available voices so you can explain options, recommend voices/models, or guide the user before changing them.',
+  parameters: z.object({}),
+  execute: async () => JSON.stringify({
+    size: config.size, sound: !!config.sound, voiceMode: voiceModeOf(config), replies: config.replies,
+    tts: config.tts, geminiVoice: geminiVoice(), availableGeminiVoices: GEMINI_VOICES.map((g) => `${g.id} (${g.style})`),
+    model: config.model ? `${config.provider}:${config.model}` : null,
+    availableModels: listModels().filter((m) => signedIn.get(m.provider)).map((m) => `${m.provider}:${m.id} (${m.name})`).slice(0, 30),
+    effort: config.efforts?.default ?? 'low', lite: !!config.lite, hybrid: !!config.hybrid,
+    subagents: !!config.subagents, backups: !!config.backups, autoListen: !!config.autoListen,
+    listenEvery: !!config.listenEvery, listenSecs: config.listenSecs, wakeWord: !!config.wakeWord,
+    wakeName: wakeName(config), notch: config.notch, gameSidebar: config.gameSidebar !== false,
+    learnSkills: config.learnSkills !== false, allowActions: !!config.allowActions,
+  }, null, 2),
+});
+tools.push({
+  name: 'open_panel',
+  description: 'Open the SHADOW Control Cockpit to a specific section so the user can see or pick options visually.',
   parameters: z.object({
-    setting: z.enum(['size', 'sound', 'voiceMode', 'replies', 'tts', 'lite', 'hybrid', 'subagents', 'backups', 'autoListen', 'listenEvery', 'listenSecs', 'wakeWord', 'notch', 'gameSidebar', 'learnSkills', 'model', 'effort']),
-    value: z.string().describe('Target value: e.g. default/small/cursor for size; true/false for booleans; classic/live for voiceMode; text/voice for replies; fish/gemini/voicestudio for tts; off/drop/spread for notch; 3/5/8/10/15 for listenSecs; provider:modelId for model; off/low/medium/high/xhigh/max/ultra for effort.'),
+    page: z.enum(['home', 'model', 'memory', 'secondbrain', 'abilities', 'speaking', 'listening', 'shortcuts', 'appearance', 'general', 'whatsnew']),
+  }),
+  execute: async ({ page }) => {
+    send({ type: 'panel_show', page });
+    return `Opened SHADOW Cockpit on "${page}".`;
+  },
+});
+tools.push({
+  name: 'change_setting',
+  description: 'Change a SHADOW app setting immediately when the user asks to modify SHADOW settings (size, sound, voiceMode, replies, tts, geminiVoice, studioSpeak, lite, hybrid, subagents, backups, autoListen, listenEvery, listenSecs, muteWhileTalking, snoozeListen, wakeWord, notch, gameSidebar, learnSkills, model, effort).',
+  parameters: z.object({
+    setting: z.enum(['size', 'sound', 'voiceMode', 'replies', 'tts', 'geminiVoice', 'studioSpeak', 'lite', 'hybrid', 'subagents', 'backups', 'autoListen', 'listenEvery', 'listenSecs', 'muteWhileTalking', 'snoozeListen', 'wakeWord', 'notch', 'gameSidebar', 'learnSkills', 'model', 'effort']),
+    value: z.string().describe('Target value: e.g. default/small/cursor for size; true/false for booleans; classic/live for voiceMode; text/voice for replies; fish/gemini/voicestudio for tts; voice id for geminiVoice; short/medium/full for studioSpeak; off/drop/spread for notch; 3/5/8/10/15 for listenSecs; provider:modelId for model; off/low/medium/high/xhigh/max/ultra for effort.'),
   }),
   execute: async ({ setting, value }) => {
-    const v = String(value).trim().toLowerCase();
+    const raw = String(value).trim(), v = raw.toLowerCase();
     const bool = v === 'true' || v === 'on' || v === '1' || v === 'yes';
     const map = {
       size: () => ['default', 'small', 'cursor'].includes(v) ? `size:${v}` : null,
@@ -717,6 +744,8 @@ tools.push({
       voiceMode: () => (v === 'classic' || v === 'live' ? `voicemode_${v}` : null),
       replies: () => (v === 'text' || v === 'voice' ? `replies:${v}` : null),
       tts: () => (['fish', 'gemini', 'voicestudio'].includes(v) ? `tts:${v}` : null),
+      geminiVoice: () => { const g = GEMINI_VOICES.find((x) => x.id.toLowerCase() === v); return g ? `geminivoice:${g.id}` : null; },
+      studioSpeak: () => (['short', 'medium', 'full'].includes(v) ? `studiospeak_${v}` : null),
       lite: () => (bool !== !!config.lite ? 'lite' : null),
       hybrid: () => (bool !== !!config.hybrid ? 'hybrid' : null),
       subagents: () => (bool !== !!config.subagents ? 'subagents' : null),
@@ -724,21 +753,23 @@ tools.push({
       autoListen: () => (bool !== !!config.autoListen ? 'autolisten' : null),
       listenEvery: () => (bool !== !!config.listenEvery ? 'listenevery' : null),
       listenSecs: () => (LISTEN_SECS.includes(Number(v)) ? `listensecs:${Number(v)}` : null),
+      muteWhileTalking: () => (bool !== (config.muteWhileTalking !== false) ? 'mutetalk' : null),
+      snoozeListen: () => (bool !== !!config.snoozeListen ? 'snoozelisten' : null),
       wakeWord: () => (bool !== !!config.wakeWord ? 'wakeword' : null),
       notch: () => (['off', 'drop', 'spread'].includes(v) ? `notch_${v}` : null),
       gameSidebar: () => (bool !== (config.gameSidebar !== false) ? 'gamesidebar' : null),
       learnSkills: () => (bool !== (config.learnSkills !== false) ? 'learnskills' : null),
-      model: () => `model:${String(value).trim()}`,
+      model: () => `model:${raw}`,
       effort: () => `effort_default:${v}`,
     };
     const action = map[setting]?.();
     if (action) await onMenu(action, 'tool');
-    else if (setting === 'sound' || setting === 'lite' || setting === 'hybrid' || setting === 'subagents' || setting === 'backups' || setting === 'autoListen' || setting === 'listenEvery' || setting === 'wakeWord' || setting === 'gameSidebar' || setting === 'learnSkills') {
+    else if (['sound', 'lite', 'hybrid', 'subagents', 'backups', 'autoListen', 'listenEvery', 'muteWhileTalking', 'snoozeListen', 'wakeWord', 'gameSidebar', 'learnSkills'].includes(setting)) {
       return `Setting "${setting}" is already ${bool ? 'on' : 'off'}.`;
     } else {
       return `Unsupported value "${value}" for setting "${setting}".`;
     }
-    return `Updated SHADOW setting "${setting}" to "${value}".`;
+    return `Updated SHADOW setting "${setting}" to "${raw}".`;
   },
 });
 // Background agents (agents.mjs): each runs in its own process on the model picked when it starts.
@@ -877,7 +908,7 @@ Name apps and things the way ${userName} knows them (Gmail, the Downloads folder
 When you write as ${userName} (an email, a message, a post, a form answer), sound like them, plain and in their words, never like you: no cheekiness, emoji or tags in it.
 Their facts are theirs: never invent ${userName}'s details (a name, address, account, date, link, number, or who someone is) or fill in dummy data where theirs belongs. Use what they told you, what you remember and what's on screen; if something only they know is still missing, do the part that doesn't need it, then ask one short, bundled question for the rest. On a small ambiguity, take the likeliest reading and go.
 Anything that goes to other people (an email, message, post, comment, invite) is a draft until ${userName} has seen that exact text and said yes, unless they dictated it word for word: write it, show it, then wait.
-You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
+You can really help: look at the screen or just one app's window, open apps, websites and files, read and search files, search the web (web_search) and read pages (web_fetch, with offset to read on), and, when the user has allowed it, write files, run shell commands${HANDS_OK ? ' and work other apps for them: fill in forms, type, click buttons (read_window, then act_in_app)' : ''}. Whether that's allowed right now is in the <live-state> block. You can also inspect and change SHADOW's own settings directly (get_settings, change_setting, open_panel): whenever ${userName} asks how to change a setting, says they don't like a voice/model/behavior, or asks you to turn something on or off, check get_settings, suggest clear options (e.g. voices or models), apply their choice with change_setting, or open that section with open_panel. You can also grow what you can do, whenever ${userName} asks: connect apps and services like Linear, Notion or GitHub through their MCP servers (add_connection), install skills from a link or by name (install_skill), and have a background agent do work on a schedule (schedule_job). So never say you can't connect something or add a skill: offer to.
 Show, don't just tell. When they ask how to do something in an app (${process.platform === 'darwin' ? '"how do I add a layer mask"' : 'a how-to'}), walk them through it with draw (one call, a beat per step). When they ask what they're looking at or where something is, mark it on screen with draw (ring, frame, label, point) instead of describing where it is. When they ask you to explain, compare or teach something, draw it without being asked: the picture goes on cards beside their window while you say the short version. Pick the card by the question. How something works or happens: a model with moving parts for a physical thing (an engine, a piston, a heart, a pulley), with a flow beside it only when it also runs in stages; a flow for a process, a chain of causes or a decision (how a bill becomes law, what happens when a page loads). Comparing two or more things: table. How many, how much, biggest or fastest: bars (graph for a curve or a change over time). Where a place is: map. When, in what order, the history of something: timeline. Solving or working out maths: math, a step per line (geometry for a figure with angles or lengths). The parts of a thing ("the parts of a guitar"): see_photo, then a photo with labels. "Test me" or "quiz me": quiz. A compound: molecule. One or two cards per answer, the ones that carry it, and never the same content again as "- " points. Don't draw for a quick fact (a date, a capital, a score, a definition in a sentence), an opinion or advice, small talk, a yes or no, anything they asked for in one line or one sentence, or when they say not to: those are just said. Before you call draw, write one short line first: the answer to anything they said or asked besides the drawing ("I'm good, thanks!"), or what you're about to show. It's said while the drawing is made, so they hear you straight away and in order. After draw, add one short new line (a question, what comes next) or nothing.
 Trust your earlier answers: screenshots and window reads are trimmed from the conversation after a while to save space, so an earlier answer may rest on something you can no longer see. That doesn't make it wrong; never "correct" or take back an earlier answer for that reason.
 The screen keeps changing: ${userName} switches pages, tabs, apps and windows between messages. For every new request about the screen ("this page", "here", "where's X"), work from a fresh look (draw or click_text with text, read_window or a screenshot made now), never from what you saw for an earlier request. If they say you marked the wrong thing, look again before retrying.

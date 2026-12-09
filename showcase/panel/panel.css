@@ -200,17 +200,17 @@ html, body { height: 100%; background: transparent; }
 .looktile .name { font: 700 11px/1.25 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
 .looktile[aria-checked="true"] { filter: var(--hud-glow); }
 
-/* ---------- Panes ---------- */
+/* ---------- Panes (Smooth Scroll Format — No Pagination) ---------- */
 .body { flex: 1; min-height: 0; overflow: hidden; padding: 4px var(--gut) 0; display: flex; flex-direction: column; }
-.pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--group); padding: 12px 0 var(--gut); }
-.pane.paged { padding-bottom: 0; }
-.pane:not(.paged) { overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
-.pane:not(.paged) .group.paged, .pane:not(.paged) .pagebox { flex: none; }
+.pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--group); padding: 12px 0 var(--gut); overflow-y: auto; margin-inline-end: calc(-1 * var(--gut)); padding-inline-end: var(--gut); }
+.pane::-webkit-scrollbar, .subdock::-webkit-scrollbar { width: 6px; height: 6px; }
+.pane::-webkit-scrollbar-track, .subdock::-webkit-scrollbar-track { background: #030b10; }
+.pane::-webkit-scrollbar-thumb, .subdock::-webkit-scrollbar-thumb { background: var(--line-hi); }
+.pane::-webkit-scrollbar-thumb:hover, .subdock::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 .pane[hidden] { display: none; }
-.group.paged { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabpanel { display: flex; flex-direction: column; gap: var(--group); min-width: 0; min-height: 0; }
-.pane.paged .tabpanel { flex: 1; }
-.pagebox { flex: 1; min-height: 0; overflow: hidden; }
+.group.paged { flex: none; display: flex; flex-direction: column; }
+.tabpanel { display: flex; flex-direction: column; gap: var(--group); min-width: 0; }
+.pagebox { flex: none; overflow: visible; }
 .acct { display: grid; gap: 6px; padding: 4px 0; }
 .acct .note { white-space: normal; }
 .reveal { display: grid; gap: var(--step); min-width: 0; }

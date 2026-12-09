@@ -403,51 +403,12 @@
   // As many rows as fit (measured after drawing, see fit()), the rest a page away with the arrows in the footer.
   const EMPTY = 'Nothing yet…';
   // pin: the index of a row that must stay in view (an open key field), whatever page that puts it on.
-  function paged(key, items, row, { label, empty = EMPTY, id, pin = -1 } = {}) {
-    const per = ui.per[key] ?? 8, pages = Math.max(1, Math.ceil(items.length / per));
-    if (pin >= 0) ui.pg[key] = Math.floor(pin / per);
-    const pg = ui.pg[key] = Math.min(Math.max(0, ui.pg[key] ?? 0), pages - 1);
-    const shown = items.slice(pg * per, pg * per + per);
+  function paged(key, items, row, { label, empty = EMPTY, id } = {}) {
     const box = el('div', { className: 'pagebox', 'data-pager': key, id },
-      shown.length ? el('ul', { className: 'list', 'aria-label': label }, shown.map(row)) : el('p', { className: 'empty', textContent: empty }));
-    return { box, nav: pages > 1 ? pager(key, pg, pages, label) : null };
+      items.length ? el('ul', { className: 'list', 'aria-label': label }, items.map(row)) : el('p', { className: 'empty', textContent: empty }));
+    return { box, nav: null };
   }
-  function pager(key, pg, pages, label) {
-    const go = (d) => {
-      ui.pg[key] = pg + d; disarm();
-      // Keep focus on an arrow that still works at the end of the list.
-      const edge = pg + d === 0 || pg + d === pages - 1;
-      refresh(`${key}:${edge ? (d < 0 ? 'next' : 'prev') : d < 0 ? 'prev' : 'next'}`);
-    };
-    return el('div', { className: 'pager', role: 'group', 'aria-label': `${label}: page ${pg + 1} of ${pages}` },
-      btn('‹', () => go(-1), { kind: 'ghost mini', k: `${key}:prev`, disabled: pg === 0, aria: 'Previous page' }),
-      el('span', { className: 'pnum', textContent: `${pg + 1} / ${pages}`, 'aria-hidden': 'true' }),
-      btn('›', () => go(1), { kind: 'ghost mini', k: `${key}:next`, disabled: pg === pages - 1, aria: 'Next page' }));
-  }
-  // The page's footer: something about the whole list on the left, the arrows on the right; none when both are empty.
-  const foot = (left, nav, id) => (left || nav ? el('div', { className: 'pfoot', id }, el('div', { className: 'pfoot-l' }, left), nav) : null);
-  // How many rows fit in each list's box now; true when that changed (so it's drawn again). A plain row sets the
-  // size; a taller one (an open key field, a note under the row) takes its extra room off the page.
-  function fit() {
-    let changed = false;
-    for (const box of document.querySelectorAll(`#pane-${tab} .pagebox`)) {
-      const rows = [...box.querySelectorAll('.list > li')].filter((r) => r.offsetHeight > 0); // not one being removed (hidden)
-      if (!rows.length || !box.clientHeight) continue;
-      const open = (r) => r.classList.contains('open');
-      const shut = rows.filter((r) => !open(r));
-      const unit = Math.min(...(shut.length ? shut : rows).map((r) => r.offsetHeight));
-      const over = (list) => list.reduce((n, r) => n + Math.max(0, r.offsetHeight - unit), 0);
-      // Regression: a taller row on one page (Ollama's note) made that page smaller, which moved every page and showed
-      // rows twice. For the same box, the size without open rows only ever shrinks, so the pages hold still.
-      const k = box.dataset.pager, h = box.clientHeight, seen = ui.base[k];
-      let base = Math.floor((h - over(shut)) / unit);
-      if (seen?.h === h && seen.unit === unit) base = Math.min(base, seen.n);
-      ui.base[k] = { h, unit, n: base };
-      const per = Math.max(1, base - Math.ceil(over(rows.filter(open)) / unit));
-      if (per !== ui.per[box.dataset.pager]) { ui.per[box.dataset.pager] = per; changed = true; }
-    }
-    return changed;
-  }
+  function fit() { return false; }
 
   // ---------------------------------------------------------------- Memory
   // Two tabs, What I remember and Commitments, each a page at a time; Get to know me at the end of the tab row.
