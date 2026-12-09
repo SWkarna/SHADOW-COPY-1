@@ -267,10 +267,11 @@ const speech = createSpeaker({
   onProblem: (what) => {
     // VoiceStudio: said once a minute at most (it's local, so the reason is something they can fix now).
     if (what?.provider === 'voicestudio') {
-      if (Date.now() - voiceProblemAt < 60_000) return;
+      if (Date.now() - voiceProblemAt < 10 * 60_000) return;
       voiceProblemAt = Date.now();
-      if (panelOpen) panel();
-      return say(`${what.message} Replies are text until then; I won't switch to a paid voice on my own.`, 'concerned');
+      if (config.replies === 'voice') { config.replies = 'text'; saveConfig(); menu(); }
+      else if (panelOpen) panel();
+      return say("VoiceStudio isn't running on this computer, so I switched to text replies for now. You can pick Gemini or Fish Audio in Voice & I/O → Speaking anytime.", 'concerned');
     }
     if (Date.now() - voiceProblemAt < 10 * 60_000) return;
     voiceProblemAt = Date.now();
@@ -2846,13 +2847,22 @@ async function onMenu(id, via) {
     say(config.lite ? 'Lite mode on. I\'ll stick to talking, your list, opening things and web search.' : 'Lite mode off. Everything\'s back on.', 'happy');
   } else if (/^routing:(cloud|local|combine)$/.test(id)) {
     config.routingMode = id.slice(8); saveConfig(); agent = null; agentStale = true; menu();
-    if (config.routingMode === 'local') {
+    if (config.routingMode === 'local' || config.routingMode === 'combine') {
       const ggufs = listDownloadedGgufs(DATA_DIR);
       const targetGguf = (config.activeGguf && ggufs.find((g) => g.path === config.activeGguf || g.name === config.activeGguf)?.path) || ggufs[0]?.path;
-      if (targetGguf) await startShadowRuntime(DATA_DIR, targetGguf).catch(() => {});
+      if (targetGguf) {
+        const sr = await startShadowRuntime(DATA_DIR, targetGguf).catch(() => ({ ok: false }));
+        if (sr.ok) { config.activeGguf = targetGguf; await connectServer(SHADOW_LOCAL.id); }
+      }
       await startOllamaDaemon().catch(() => {});
     }
-    await syncLocal(); await refreshAuth(); ensureModel(); menu();
+    await syncLocal(); await refreshAuth();
+    if (config.routingMode === 'local' && parseLocalModelId(config.model ?? '') == null) {
+      const locals = getModelsForProvider('local');
+      const preferred = locals.find((m) => parseLocalModelId(m.id)?.endpointId === SHADOW_LOCAL.id) ?? locals[0];
+      if (preferred) { config.provider = 'local'; config.model = preferred.id; saveConfig(); }
+    }
+    ensureModel(); await refreshHardware(); menu();
     panelNote(config.routingMode === 'local' ? 'Private Local mode active: 100% on-device.' : config.routingMode === 'combine' ? 'Combine mode active: Local-first + Cloud assist.' : 'Cloud mode active.');
   } else if (/^replylang:(auto|en|hi|hinglish)$/.test(id)) {
     config.replyLang = id.slice(10); saveConfig(); agentStale = true; menu();

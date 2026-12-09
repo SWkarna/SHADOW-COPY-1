@@ -347,12 +347,23 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
   const bin = findLlamaServerBin(shadowRuntimeDir(dataDir));
   if (!bin) return { ok: false, error: 'Built-in runtime is not installed yet.' };
   if (!modelPath || !fs.existsSync(modelPath)) return { ok: false, error: 'Selected local GGUF model file not found.' };
+  const alias = path.basename(modelPath, '.gguf');
+  const already = await probeShadowRuntime(dataDir, baseUrl);
+  if (already.running && already.models.includes(alias)) {
+    return { ok: true, already: true, model: alias, path: modelPath };
+  }
   if (shadowServerProc && !shadowServerProc.killed) {
     try { shadowServerProc.kill(); } catch {}
     shadowServerProc = null;
   }
-  const alias = path.basename(modelPath, '.gguf');
+  if (already.running) {
+    // Another llama-server instance from a previous session is holding the port with a different model.
+    if (process.platform === 'win32') await execAsync('taskkill', ['/IM', 'llama-server.exe', '/F'], 5000);
+    else await execAsync('pkill', ['-f', 'llama-server'], 5000);
+    await new Promise((r) => setTimeout(r, 400));
+  }
   const port = new URL(baseUrl).port || '11435';
+  let exitedCode = null;
   try {
     const child = spawn(bin, [
       '--model', modelPath,
@@ -368,17 +379,22 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
       stdio: 'ignore',
       windowsHide: true,
     });
+    child.on('exit', (code) => { exitedCode = code ?? 1; });
     child.unref();
     shadowServerProc = child;
   } catch (e) {
     return { ok: false, error: e?.message || 'Failed to start built-in runtime.' };
   }
-  for (let i = 0; i < 30; i++) {
+  // Cold-loading a 4-9 GB GGUF on laptop CPU/Vulkan can take 20-60s; wait up to 90s.
+  for (let i = 0; i < 180; i++) {
+    if (exitedCode !== null) {
+      return { ok: false, error: `Built-in runtime exited early (code ${exitedCode}). Try a smaller model like Qwen 2.5 3B.` };
+    }
     await new Promise((r) => setTimeout(r, 500));
     const st = await probeShadowRuntime(dataDir, baseUrl);
     if (st.running) return { ok: true, model: alias, path: modelPath };
   }
-  return { ok: false, error: 'Built-in runtime started, but did not become ready in time.' };
+  return { ok: false, error: 'Built-in runtime is still loading the model. Wait 10 seconds and click Scan or Run Built-in again.' };
 }
 
 /** Full hardware + local runtime inspection. */
