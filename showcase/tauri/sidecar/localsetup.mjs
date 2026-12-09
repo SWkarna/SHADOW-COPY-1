@@ -111,8 +111,14 @@ export function recommendLocalModels(hw) {
     ],
     mid: [
       {
-        id: 'qwen3-vl:8b', name: 'Qwen 2.5 7B Instruct', sizeGb: 4.7, purpose: 'Chat + Tools + Hindi/Hinglish', fit: 'Recommended',
-        reason: 'Best balance of speed, tools, and Hindi/Hinglish on 16 GB RAM.',
+        id: 'qwen3.5:4b', name: 'Qwen 2.5 3B Instruct', sizeGb: 2.1, purpose: 'Fastest Chat + Tools (2-4s on Laptop)', fit: 'Recommended',
+        reason: 'Fastest local model for 8-16 GB laptops without GPU lag.',
+        ggufFile: 'qwen2.5-3b-instruct-q4_k_m.gguf',
+        ggufUrl: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf?download=true',
+      },
+      {
+        id: 'qwen3-vl:8b', name: 'Qwen 2.5 7B Instruct', sizeGb: 4.7, purpose: 'Chat + Tools + Hindi/Hinglish', fit: 'Compatible',
+        reason: 'Higher quality Hindi/Hinglish on 16 GB RAM (slower on CPU).',
         ggufFile: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
         ggufUrl: 'https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf?download=true',
       },
@@ -121,12 +127,6 @@ export function recommendLocalModels(hw) {
         reason: 'Great local coding & debugging model.',
         ggufFile: 'Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf',
         ggufUrl: 'https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf?download=true',
-      },
-      {
-        id: 'qwen3.5:4b', name: 'Qwen 2.5 3B Instruct', sizeGb: 2.1, purpose: 'Ultra-Fast Chat', fit: 'Fast',
-        reason: 'Instant responses with low memory.',
-        ggufFile: 'qwen2.5-3b-instruct-q4_k_m.gguf',
-        ggufUrl: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf?download=true',
       },
     ],
     high: [
@@ -363,6 +363,7 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
     await new Promise((r) => setTimeout(r, 400));
   }
   const port = new URL(baseUrl).port || '11435';
+  const threads = String(Math.max(2, (os.cpus()?.length || 4) - 1));
   let exitedCode = null;
   try {
     const child = spawn(bin, [
@@ -370,7 +371,8 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
       '--alias', alias,
       '--host', '127.0.0.1',
       '--port', port,
-      '--ctx-size', '32768',
+      '--ctx-size', '16384',
+      '--threads', threads,
       '--jinja',
       '-ngl', 'auto',
     ], {

@@ -27,7 +27,7 @@ test('recommendLocalModels returns tailored non-empty recommendations per tier',
     }
   }
   assert.equal(recommendLocalModels({ ramGb: 8, vramGb: 0 })[0].id, 'qwen3.5:4b');
-  assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen3-vl:8b');
+  assert.equal(recommendLocalModels({ ramGb: 16, vramGb: 0 })[0].id, 'qwen3.5:4b');
 });
 
 test('pickLlamaReleaseAsset selects self-contained Vulkan/CPU, macOS, and Linux assets', () => {

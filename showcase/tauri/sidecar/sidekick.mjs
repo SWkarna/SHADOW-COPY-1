@@ -2753,11 +2753,13 @@ async function onMenu(id, via) {
     routeBack(); // the default is being changed: any heavy job's model steps aside
     const [, p, ...rest] = id.split(':');
     if (!canRun(p, rest.join(':'))) return;
-    config.provider = p; config.model = rest.join(':'); config.lastModels = { ...config.lastModels, [p]: config.model }; agent = null; saveConfig(); menu();
-    // A small local model can't do most of what the full Jarvis asks of it: Lite mode is suggested (#73).
-    const small = p === 'local' && !config.lite && isSmallModel(config.model);
-    say(`Switched to ${getModel(config.model)?.name ?? config.model}.${small ? ' It looks like a small model, so Lite mode may suit it better: switch it on on the Model page.' : ''}`, small ? 'concerned' : 'happy');
-    if (small) panelNote('A small model like this works best with Lite mode on (just below).');
+    config.provider = p; config.model = rest.join(':'); config.lastModels = { ...config.lastModels, [p]: config.model };
+    if (p !== 'local' && config.routingMode !== 'cloud') config.routingMode = 'cloud';
+    if (p === 'local' && (isSmallModel(config.model) || parseLocalModelId(config.model ?? '')?.endpointId === SHADOW_LOCAL.id)) {
+      config.lite = true;
+    }
+    agent = null; saveConfig(); menu();
+    say(`Switched to ${getModel(config.model)?.name ?? config.model}.`, 'happy');
     if (p === 'local') measureLocal(config.model).catch(() => {});
   } else if (id.startsWith('write:') && HOTKEYS_OK) keysFromPanel({ write: id === 'write:off' ? 'off' : id.slice(6).split('+') }); // #65
   else if (id.startsWith('talk:') && HOTKEYS_OK) keysFromPanel({ talk: id.slice(5).split('+') });
