@@ -373,7 +373,7 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
     await new Promise((r) => setTimeout(r, 400));
   }
   const port = new URL(baseUrl).port || '11435';
-  const threads = String(Math.max(2, Math.min(4, os.cpus()?.length || 4)));
+  const threads = String(Math.max(4, os.cpus()?.length || 4));
   const { gpu, vramGb } = await detectGpu().catch(() => ({ gpu: '', vramGb: 0 }));
   const hasDiscreteGpu = /nvidia|geforce|rtx|gtx|radeon rx/i.test(gpu) && (vramGb || 0) >= 4;
   let exitedCode = null;
@@ -384,6 +384,7 @@ export async function startShadowRuntime(dataDir, modelPath, baseUrl = SHADOW_LO
       '--host', '127.0.0.1',
       '--port', port,
       '--ctx-size', hasDiscreteGpu ? '16384' : '4096',
+      '--parallel', '1',
       '--threads', threads,
       '--jinja',
       '-ngl', hasDiscreteGpu ? 'auto' : '0',
