@@ -28,7 +28,7 @@ for (const [, id, label] of looks) assert.ok(guide.includes(`['${id}', '${label}
   assert.deepEqual(Object.keys(obj(side, 'LOOK_STYLE')), looks.map((m) => m[1]), 'a talking style for every look');
   assert.match(side, /Personality: \$\{LOOK_STYLE\[config\.look\] \?\? LOOK_STYLE\.jarvis\}/);
   assert.match(side, /style: LOOK_STYLE\[config\.look\]/);
-  assert.match(side, /your name and your voice: \$\{LOOKS\.slice\(0, -1\)/);
+  assert.match(side, /Your identity is always SHADOW/);
 }
 
 // The characters draw at every size without throwing, inside their area, and the sprites are well formed.
