@@ -1183,6 +1183,8 @@ function thinkingFor(slot, provider, model) {
   if (!supported.length) return setting === 'off' ? undefined : (setting || CHAT_THINKING) ?? undefined;
   return resolveEffort(setting, supported, CHAT_THINKING) ?? undefined;
 }
+let turnFastChat = false;
+const LOCAL_ACTION_RE = /\b(open|khol|chala|launch|start|search|dhund|google|remind|yaad|remember|bhool|forget|fix|repair|setting|mode|local|private|combine|cloud|voice|awaz|speak|hindi|hinglish|english|list|todo|schedule|note|file|folder)\b/i;
 function makeAgent(cc) {
   const m = getModel(config.model);
   controller = new AbortController();
@@ -1193,7 +1195,7 @@ function makeAgent(cc) {
     model: config.model,
     system: system(),
     priorMessages: prior,
-    tools: config.lite ? tools.filter((t) => LITE_TOOLS.has(t.name)) : tools,
+    tools: turnFastChat ? [] : (config.lite ? tools.filter((t) => LITE_TOOLS.has(t.name)) : tools),
     maxTurns: config.lite ? LITE_TURNS : 24,
     transformContext: (msgs, o) => {
       const fitted = fitContext(msgs, { budgetTokens: requestBudget(), force: o?.force });
@@ -1624,6 +1626,8 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
   if (retrying) { retryInfo = retrying; if (session?.messages?.at(-1)?.role === 'user') session.messages.pop(); agent = null; }
   const handoff = routeForTurn(turnWords || '(system)');
   if (retrying) retryInfo = null;
+  const wantFast = config.provider === 'local' && !!config.lite && !image && !LOCAL_ACTION_RE.test(turnWords);
+  if (wantFast !== turnFastChat) { turnFastChat = wantFast; agent = null; }
   const notReady = await readyAgent();
   // Told once its turn starts, however it goes: the corner and the live state still have the result, so no retries.
   desk.started(news);
